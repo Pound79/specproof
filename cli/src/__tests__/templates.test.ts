@@ -81,7 +81,7 @@ const EXPECTED_ACTION_SHAS: Record<string, string> = {
   "actions/github-script": "f28e40c7f34bde8b3046d885e986cb6290c5673b",
   "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
   "actions/download-artifact": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
-  "actions/dependency-review-action": "a1d282b36b6f3519aa1f3fc636f609c47dddb294",
+  "actions/dependency-review-action": "bbc44d14a204704ccc493733616cd1e93a0321ec",
 };
 
 describe("GitHub Actions supply-chain pins", () => {
