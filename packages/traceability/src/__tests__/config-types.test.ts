@@ -72,6 +72,7 @@ describe("省略と正しい値は従来どおり受け付ける", () => {
   it.each([
     ["adapter: flutter\nlanguage: ja\n", "dart", "ja"],
     ["adapter: playwright\n", "js", undefined],
+    ["adapter: kmp\nlanguage: ja\n", "js", "ja"],
     ["", "js", undefined],
   ])("%j の feature の規則を読む", (yaml, gherkin, language) =>
     withConfig(yaml, (root) => {

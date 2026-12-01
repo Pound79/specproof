@@ -19,7 +19,7 @@ The orchestrator, setup, bootstrap, new-feature, sync and implement skills are M
 | Projects | Projects select authentication roles independently of environment and scenario attributes. |
 | Step and page-object idioms | Point `layout.idiomGuide` at an existing guide relative to the consumer root. No Flutter-specific guide is bundled. |
 | Environment variables | `env` names the logical inputs. Supply the values through the consumer's shell or CI. Keep credentials out of configuration and logs. |
-| Adapter identity | `adapter` selects `playwright` or `flutter`. `bddRunner` and `bddGenTool` identify the BDD runner and generator. |
+| Adapter identity | `adapter` selects `playwright`, `flutter` or `kmp`. `bddRunner` and `bddGenTool` identify the BDD runner and generator. |
 | Conventions | Resolve `stepFrameworkPattern` and `pendingStubBody` using the consumer's configuration and real steps. |
 | Environments | Follow the environment selection order in the configuration reference. Flutter runtime switching is the responsibility of the consumer's CI or scripts. |
 
@@ -39,6 +39,22 @@ The Flutter-specific section contains six declarations for the skills:
 | `traceabilityHashSource` | `feature` to hash source features and exclude generated files such as `*.g.dart` |
 
 The engine does not launch the Flutter runner. Native Patrol interaction, flavors and tag propagation are proposals, with no corresponding bundled configuration.
+
+## KMP
+
+For traceability in an existing Kotlin Multiplatform project using Cucumber Android:
+
+```yaml
+adapter: kmp
+bddRunner: cucumber-android
+layout:
+  featuresDir: androidApp/src/androidTest/assets/features
+  implGlobs:
+    - "shared/src/commonMain/**/*.kt"
+    - "androidApp/src/main/**/*.kt"
+```
+
+Point `featuresDir` to the source features supplied to the runner and select the production source sets to track with `implGlobs`. Start Japanese features with `# language: ja`. Existing manifest hashes stay valid when switching from an omitted adapter. The check and stats CLIs use standard Gherkin. Run device E2E through the project's Gradle task or test script. CLI detection and scaffolding cover Web and Flutter projects.
 
 ## 4. Traceability engine
 

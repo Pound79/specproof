@@ -106,7 +106,8 @@ Every decision that matters is yours. The AI proposes; you approve.
 | **Web** (React, Vue, Next, Svelte, ...) | `playwright` | [playwright-bdd](https://github.com/vitalets/playwright-bdd) |
 | **Flutter** | `flutter` | [flutter_gherkin](https://github.com/nickmeinhold/flutter_gherkin) |
 
-The adapter is auto-detected from your `package.json` or `pubspec.yaml`.
+The scaffold CLI detects Web and Flutter projects from `package.json` or `pubspec.yaml`.
+For an existing Kotlin Multiplatform project using Cucumber Android, select `adapter: kmp` in the [traceability configuration](docs/adapter-contract_en.md#kmp).
 
 specproof's methodology is BDD (Gherkin) under the hood — features are
 black-box, observable-behavior specs that double as the LLM's I/O schema.

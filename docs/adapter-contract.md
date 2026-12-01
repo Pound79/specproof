@@ -15,7 +15,7 @@ consumer リポジトリは `specproof.config.yaml` を 1 枚だけ配置する�
 
 - skill の SKILL.md 本体をリポごとに編集する必要がない（plugin として無改変配布できる）
 - フレームワーク固有の差異（playwright vs Flutter）は config の `adapter:` フィールドと `commands:` ブロックに局所化される
-- traceability エンジン（`@pound79/specproof-traceability`）は両 adapter で共通のハッシュを計算し、feature の解析時には adapter に合う Gherkin の規則を選ぶ
+- traceability エンジン（`@pound79/specproof-traceability`）は adapter 間で共通のハッシュを計算し、feature の解析時には adapter に合う Gherkin の規則を選ぶ
 
 ---
 
@@ -62,8 +62,8 @@ Flutter 専用 guide は未整備であり、他 adapter の例を適用しな�
 
 ### 2.8 meta（アダプター識別）
 
-`adapter` は `playwright` / `flutter`、`bddRunner` / `bddGenTool` は利用 tool の識別子。
-第 3 adapter は §6 のソース変更を要する。
+`adapter` は `playwright` / `flutter` / `kmp`、`bddRunner` / `bddGenTool` は利用 tool の識別子。
+scaffold に対応する adapter の追加手順は §6 に記す。
 
 ### 2.9 conventions（ステップ定義の慣例）
 
@@ -101,6 +101,26 @@ traceability エンジンが Flutter runner を起動する設定ではない。
 
 Patrol の native 操作・flavor・tag 伝播等のキーは未採択案。
 現行 template/skill は読まない（[残件](./flutter-readiness.md#未完作業と未採択案)）。
+
+## KMP
+
+Cucumber Android を使う既存の Kotlin Multiplatform プロジェクト向けの traceability 設定例。
+
+```yaml
+adapter: kmp
+bddRunner: cucumber-android
+layout:
+  featuresDir: androidApp/src/androidTest/assets/features
+  implGlobs:
+    - "shared/src/commonMain/**/*.kt"
+    - "androidApp/src/main/**/*.kt"
+```
+
+`featuresDir` はランナーへ渡す元の `.feature` の位置に合わせる。
+`implGlobs` には追跡する製品用 source set を指定する。日本語 feature は先頭に
+`# language: ja` を置く。既存 manifest の hash は adapter を省略した場合と共通。
+`specproof-check` と `specproof-stats` は標準 Gherkin で解析し、端末上の E2E は
+プロジェクトの Gradle タスクや実行スクリプトで測る。CLI の自動検出と scaffold は Web・Flutter 用。
 
 ---
 

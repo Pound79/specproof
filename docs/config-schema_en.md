@@ -12,7 +12,7 @@ Use `specproof.config.yaml` or `specproof.config.yml` at the root, as a regular 
 
 | Key | Required | Purpose |
 |---|---|---|
-| `adapter` | Yes for skills | `playwright` or `flutter`. The engine reads Flutter features with the Dart runner's rules. |
+| `adapter` | Yes for skills | `playwright`, `flutter` or `kmp`. Existing KMP suites use [standard Gherkin](./adapter-contract_en.md#kmp). The engine reads Flutter features with the Dart runner's rules. |
 | `bddRunner`, `bddGenTool` | Yes | BDD runner and generator identifiers, e.g. `playwright-bdd` and `bddgen`. |
 | `language` | Yes for skills | Gherkin dialect, e.g. `ja`. With `adapter: flutter`, use `en` or `ja`, the dialects the engine's Dart-runner parser reads; any other value fails when features are read. |
 | `strictUnregisteredImpl` | No, default false | Escalate `unregistered-impl` under `--strict`. Broad implementation globs can otherwise produce many advisories. |
