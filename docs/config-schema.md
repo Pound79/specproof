@@ -12,7 +12,7 @@ consumer リポのルートに置く 1 枚の設定ファイル。specproof-* sk
 
 - adapter は「コードの interface」ではなく「config が供給する capability の束」。
   skill は Markdown プロンプトで `implements` できないため、宣言的設定で適合する。
-- framework 固有差（playwright vs flutter）は `adapter` と `commands` / `flutter` に局所化。
+- framework 固有差は `adapter` と `commands` / `flutter` に局所化。
 - traceability エンジン（`@pound79/specproof-traceability`）は共通のハッシュ規則を使う。feature の解析規則は `adapter` に応じて選び、設定から走査範囲・strict 判定・仕様の取り込み元も読む。
 
 ## トップレベルフィールド
@@ -34,7 +34,7 @@ traceability エンジンが読むキー（`layout.manifest` / `pagesDir` / `fea
 
 | フィールド | 要否 | 説明 |
 |---|---|---|
-| `adapter` | required | `playwright` \| `flutter`。framework 分岐キー。traceability は `flutter` のとき feature を Flutter の runner（Dart の gherkin）と同じ規則で読む。 |
+| `adapter` | required | `playwright` \| `flutter` \| `kmp`。既存 KMP の静的検査は[標準 Gherkin](./adapter-contract.md#kmp)を使う。traceability は `flutter` のとき feature を Flutter の runner（Dart の gherkin）と同じ規則で読む。 |
 | `bddRunner` | required | BDD フレームワーク識別子（例 `playwright-bdd`）。 |
 | `bddGenTool` | required | 生成ツール名（ログ表示用、例 `bddgen`）。 |
 | `language` | required | Gherkin 方言（Cucumber i18n ロケール、例 `ja`）。キーワード集合はここから導出。 |

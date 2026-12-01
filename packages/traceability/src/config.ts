@@ -218,8 +218,8 @@ export const discoverConfig = (overrides: DiscoverConfigOverrides = {}): Traceab
   );
   const strictFeatureLint = readBoolean(fileConfig.strictFeatureLint, "strictFeatureLint", false);
   const adapter = readString(fileConfig.adapter, "adapter");
-  if (adapter !== undefined && adapter !== "playwright" && adapter !== "flutter") {
-    throw new Error(`${sourceName}: adapter must be "playwright" or "flutter"`);
+  if (adapter !== undefined && !["playwright", "flutter", "kmp"].includes(adapter)) {
+    throw new Error(`${sourceName}: adapter must be "playwright", "flutter" or "kmp"`);
   }
   // Flutter の runner は Dart の gherkin で feature を読む（キーワードの書式が Gherkin と違う）。
   const gherkin: GherkinFlavor = adapter === "flutter" ? "dart" : "js";

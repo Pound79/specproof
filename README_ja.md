@@ -99,7 +99,8 @@ config を書く必要も、scaffold を実行する必要も、フラグを覚�
 | **Web**（React, Vue, Next, Svelte, ...） | `playwright` | [playwright-bdd](https://github.com/vitalets/playwright-bdd) |
 | **Flutter** | `flutter` | [flutter_gherkin](https://github.com/nickmeinhold/flutter_gherkin) |
 
-アダプターは `package.json` または `pubspec.yaml` から自動検出されます。
+scaffold CLI は `package.json` または `pubspec.yaml` から Web・Flutter を自動検出します。
+Cucumber Android を使う既存の Kotlin Multiplatform プロジェクトでは、[traceability の設定](docs/adapter-contract.md#kmp)に `adapter: kmp` を指定します。
 
 specproof の方法論の中身は BDD（Gherkin）。feature は観測可能な振る舞いだけを
 書く黒箱仕様であり、LLM の入出力スキーマを兼ねる。
