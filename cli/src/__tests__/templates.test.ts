@@ -17,6 +17,7 @@ const pinnedTraceabilityPackage = `@pound79/specproof-traceability@${traceabilit
 const TEMPLATE_CONFIGS = [
   "templates/playwright/specproof.config.yaml",
   "templates/flutter/specproof.config.yaml",
+  "templates/kmp/specproof.config.yaml",
 ];
 
 // The traceability engine exposes four bins; templates wire all four so the
@@ -73,6 +74,7 @@ const WORKFLOW_FILES = [
   ".github/workflows/release.yml",
   "templates/playwright/github-workflows/specproof-drift-check.yml",
   "templates/flutter/github-workflows/specproof-drift-check.yml",
+  "templates/kmp/github-workflows/specproof-drift-check.yml",
 ];
 
 const EXPECTED_ACTION_SHAS: Record<string, string> = {

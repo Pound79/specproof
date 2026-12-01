@@ -38,7 +38,33 @@ Quote paths containing spaces or quotes in your shell, for example `--dir 'e2e t
 
 Both `init` and `setup-agent` reject destination symlinks, including with `--force`. When overwriting, they reject multiply hard-linked files regardless of where the other links reside. Concurrent path replacement by another process is outside this guarantee. On a write failure, `init` removes the files it created and restores the contents and permissions of overwritten files. It removes only newly created empty directories, rechecks paths before rollback, and reports any file replaced by another process that it could not restore.
 
-An existing `.gitignore` is preserved unless you use `--force`. The CLI warns on stderr about missing template exclusions for credentials and test output. Both adapters check `.env`, `.env.*` and `.npmrc`; Playwright also checks `playwright/.auth`, `test-results` and `playwright-report`. Comparison ignores trailing spaces and an initial slash. A later negation cancels an earlier exclusion. A trailing slash matches a directory entry, but `.env/` does not exclude a file. Equivalent globs and parent ignore files may already protect the path, so check before adding a rule. If the existing file is unreadable, is not regular or exceeds 1 MiB, initialization continues and reports all required exclusions as missing.
+An existing `.gitignore` is preserved unless you use `--force`. The CLI warns on stderr about missing template exclusions for credentials and test output. All three templates check `.env`, `.env.*` and `.npmrc`. Playwright also checks `playwright/.auth`, `test-results` and `playwright-report`. KMP also checks `*.jks`, `*.keystore` and `local.properties`. Comparison ignores trailing spaces and an initial slash. A later negation cancels an earlier exclusion. A trailing slash matches a directory entry, but `.env/` does not exclude a file. Equivalent globs and parent ignore files may already protect the path, so check before adding a rule. If the existing file is unreadable, is not regular or exceeds 1 MiB, initialization continues and reports all required exclusions as missing.
+
+## KMP
+
+For a new Kotlin Multiplatform project, choose `kmp` explicitly. An empty repository has no Gradle metadata for `auto` to detect. Check which adapters your npm CLI offers with `npx @pound79/specproof init --help`. If it lists `kmp`, run `npx @pound79/specproof init --adapter kmp` from your project root.
+
+To use a checkout containing the KMP scaffold before it reaches npm, start in the specproof checkout with Node.js 24 or later:
+
+```sh
+SPECPROOF_ROOT="$(pwd -P)"
+npm ci
+npm run build
+mkdir ../my-kmp-app
+cd ../my-kmp-app
+node "$SPECPROOF_ROOT/cli/dist/index.js" init --adapter kmp
+```
+
+This writes `specproof.config.yaml` at the project root and an independent Gradle build in `kmp-e2e/` (`--dir` changes that directory). Follow the generated `kmp-e2e/README_en.md` to prepare the JDK, Android SDK and a connected device or emulator. From the generated directory run:
+
+```sh
+cd kmp-e2e
+sh gradlew :androidApp:connectedDebugAndroidTest
+```
+
+For a source checkout, run static checks from the project root with `node "$SPECPROOF_ROOT/packages/traceability/dist/cli-check.js" --json` and `node "$SPECPROOF_ROOT/packages/traceability/dist/cli-stats.js" --json`. The generated traceability commands resolve their pinned engine from npm. The local commands exercise the engine from the same revision as the scaffold. If you scaffolded before publication, update the pins in both `specproof.config.yaml` and `.github/workflows/specproof-drift-check.yml` to the KMP-capable version once it is published on npm.
+
+In an existing project, `detect --json` checks Gradle build files at the root, in `kmp/` and in `kmp-e2e/`, including their `app/`, `shared/` and `composeApp/` modules. An applied Kotlin Multiplatform plugin or its matching alias in the standard version catalog qualifies. Select `--adapter kmp` explicitly for other layouts. When several frameworks match, choose the adapter for the target under test. On a normal rerun, `init` skips existing files, including a root `specproof.config.yaml` or `.yml`. To track a suite you already run, configure its feature and source paths following the [existing-project example](https://github.com/Pound79/specproof/blob/main/docs/adapter-contract_en.md#kmp).
 
 ## Commands
 
@@ -52,7 +78,7 @@ An existing `.gitignore` is preserved unless you use `--force`. The CLI warns on
 
 | Option | Description |
 |---|---|
-| `--adapter <playwright\|flutter\|auto>` | Test framework adapter. **Required.** `auto` also accepts a lone medium-confidence match (e.g. a plain React app) — multiple or low-confidence-only candidates still require an explicit `--adapter`. |
+| `--adapter <playwright\|flutter\|kmp\|auto>` | Test framework adapter. **Required.** `auto` also accepts a lone medium-confidence match (e.g. a plain React app) — multiple or low-confidence-only candidates still require an explicit `--adapter`. |
 | `--dir <e2e-dir>` | Target directory for the e2e package. It must stay inside the current directory (the repository root); a path outside it, or through a symlink, is rejected. When it differs from the template default, the hardcoded paths inside the scaffolded `specproof.config.yaml` are rewritten to match. |
 | `--force` | Overwrite existing files instead of skipping them. CI workflow files under `.github/workflows/` are never overwritten this way — merge those by hand. |
 | `--agent <claude\|codex>` | Tailor next-steps output to a specific agent. Omit for both. |

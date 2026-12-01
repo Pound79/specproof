@@ -58,7 +58,7 @@ test("pub の意図した固定を Dependabot が崩さない", () => {
 
 test("雛形のワークフローの actions は自身のワークフローと同じ SHA か、手で追うものとして挙げる", () => {
   const own = pins(".github/workflows");
-  for (const adapter of ["playwright", "flutter"]) {
+  for (const adapter of ["playwright", "flutter", "kmp"]) {
     for (const [action, shas] of pins(`templates/${adapter}/github-workflows`)) {
       if (TEMPLATE_ONLY_ACTIONS.includes(action)) {
         assert.ok(!own.has(action), `${action} is now in .github/workflows; drop it from the list`);

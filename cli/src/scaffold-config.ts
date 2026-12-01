@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { isMap, isScalar, parse, parseDocument, type Scalar, visit } from "yaml";
+import { isMap, isSeq, isScalar, parse, parseDocument, type Scalar, visit } from "yaml";
 import { printable } from "./display-text.js";
 
 export const assertScaffoldDirectory = (dir: string): void => {
@@ -83,22 +83,30 @@ export const rewriteScaffoldConfig = (
   if (!isMap(document.contents)) throw new Error("Template config must be a YAML mapping");
   const edits: ScalarEdit[] = [];
 
+  const rewritePath = (node: Scalar): void => {
+    const old = node.value;
+    if (targetDir === templateDir || typeof old !== "string") return;
+    if (old !== templateDir && !old.startsWith(`${templateDir}/`)) return;
+    const value = targetDir + old.slice(templateDir.length);
+    edits.push(editFor(source, node, value));
+    node.value = value;
+  };
+
   for (const key of ["layout", "fixtures", "flutter"]) {
     const section = document.get(key, true);
     if (!isMap(section)) continue;
     visit(section, {
       Scalar(key, node) {
-        if (key === "key" || typeof node.value !== "string") return;
-        if (
-          targetDir !== templateDir &&
-          (node.value === templateDir || node.value.startsWith(`${templateDir}/`))
-        ) {
-          const value = targetDir + node.value.slice(templateDir.length);
-          edits.push(editFor(source, node, value));
-          node.value = value;
-        }
+        if (key !== "key") rewritePath(node);
       },
     });
+  }
+  for (const keys of [
+    ["examples", "specDoc"],
+    ["conventions", "agentsDoc"],
+  ]) {
+    const node = document.getIn(keys, true);
+    if (isScalar(node)) rewritePath(node);
   }
 
   const commands = document.get("commands", true);
@@ -114,6 +122,14 @@ export const rewriteScaffoldConfig = (
       }
     }
   }
+  return applyEdits(source, document, edits);
+};
+
+const applyEdits = (
+  source: string,
+  document: ReturnType<typeof parseDocument>,
+  edits: ScalarEdit[],
+): string => {
   if (edits.length === 0) return source;
 
   const rewritten = [...edits]
@@ -125,4 +141,29 @@ export const rewriteScaffoldConfig = (
     throw new Error("Template config rewrite did not preserve the intended values");
   }
   return rewritten;
+};
+
+/** 設定と同じく、追跡リンクはリポジトリルートからの相対パスを持つ。 */
+export const rewriteScaffoldManifest = (
+  source: string,
+  templateDir: string,
+  targetDir: string,
+): string => {
+  if (templateDir === targetDir) return source;
+  const document = parseDocument(source, { logLevel: "error" });
+  if (document.errors.length > 0) throw document.errors[0];
+  const links = document.get("links", true);
+  if (!isSeq(links)) return source;
+  const edits: ScalarEdit[] = [];
+  visit(links, {
+    Pair(_, pair) {
+      if (!isScalar(pair.key) || pair.key.value !== "path" || !isScalar(pair.value)) return;
+      const old = pair.value.value;
+      if (typeof old !== "string" || !old.startsWith(`${templateDir}/`)) return;
+      const value = targetDir + old.slice(templateDir.length);
+      edits.push(editFor(source, pair.value, value));
+      pair.value.value = value;
+    },
+  });
+  return applyEdits(source, document, edits);
 };

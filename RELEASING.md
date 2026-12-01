@@ -13,7 +13,7 @@ outside the npm workspaces:
 - `.claude-plugin/marketplace.json` (`metadata.version`)
 - `plugins/specproof/.claude-plugin/plugin.json` (`version`)
 
-The package versions, both plugin manifests and the version pins in both adapters’ configuration and drift workflows are released in lockstep (same version). The npm
+The package versions, both plugin manifests and the version pins in every adapter’s configuration and drift workflow are released in lockstep (same version). The npm
 packages are published by
 [`.github/workflows/release.yml`](.github/workflows/release.yml); the plugin is
 served straight from the repo, so its manifests must be bumped too or the

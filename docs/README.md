@@ -5,7 +5,7 @@ English | [日本語](README_ja.md)
 | Task | Guide |
 |---|---|
 | Install specproof and choose a workflow | [Getting started](../README.md), [scaffolder CLI](../cli/README.md) |
-| Generate and run E2E tests | [Playwright](../templates/playwright/README.md), [Flutter](../templates/flutter/README_en.md), [Flutter validation status](flutter-readiness_en.md) |
+| Generate and run E2E tests | [Playwright](../templates/playwright/README.md), [Flutter](../templates/flutter/README_en.md), [Flutter validation status](flutter-readiness_en.md), [KMP on Android](../templates/kmp/README_en.md) |
 | Configure a project or build an adapter | [Configuration reference](config-schema_en.md), [adapter contract](adapter-contract_en.md) |
 | Review a draft or reconcile drift | [BDD methodology](methodology_en.md), [glossary](../CONTEXT_en.md) |
 | Interpret warnings and decide which links to bless | [Traceability CLI](../packages/traceability/README.md) |

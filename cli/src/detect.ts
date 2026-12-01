@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { findKmpBuild } from "./detect-kmp.js";
 import { readSmallTextFile } from "./bounded-read.js";
 
 // 実行したディレクトリの検出用ファイルは信頼できない入力なので、大きさと種類を確かめて読む。
@@ -12,6 +13,7 @@ export interface RepoSnapshot {
     devDependencies?: Record<string, string>;
     workspaces?: Workspaces;
   };
+  kmpBuild?: string;
   pubspecYaml?: { hasFlutterSdk: boolean };
   envExampleKeys?: readonly string[];
 }
@@ -19,7 +21,7 @@ export interface RepoSnapshot {
 type Workspaces = string[] | { packages?: string[] };
 
 export type Confidence = "high" | "medium" | "low";
-export type Adapter = "flutter" | "playwright";
+export type Adapter = "flutter" | "playwright" | "kmp";
 
 export interface AdapterCandidate {
   adapter: Adapter;
@@ -202,12 +204,25 @@ function detectEnvironmentHints(keys: readonly string[] | undefined): readonly E
 export function detectAdapter(snapshot: RepoSnapshot): DetectResult {
   const candidates: AdapterCandidate[] = [];
   const hints: ConfigHints = { monorepo: false, environments: [] };
-  const backendMatches = backendSignals(snapshot.rootFiles);
+  const backendMatches = backendSignals(
+    snapshot.kmpBuild
+      ? snapshot.rootFiles.filter((name) => name !== "build.gradle")
+      : snapshot.rootFiles,
+  );
   const isPnpmWorkspace = hasPnpmWorkspace(snapshot.rootFiles);
 
   hints.monorepo =
     isPnpmWorkspace ||
     (snapshot.packageJson ? hasWorkspaces(snapshot.packageJson.workspaces) : false);
+
+  if (snapshot.kmpBuild) {
+    candidates.push({
+      adapter: "kmp",
+      confidence: "high",
+      dir: "kmp-e2e",
+      signals: [`Kotlin Multiplatform plugin: ${snapshot.kmpBuild}`],
+    });
+  }
 
   if (snapshot.pubspecYaml?.hasFlutterSdk) {
     candidates.push({
@@ -328,6 +343,9 @@ export async function collectSnapshot(root: string): Promise<RepoSnapshot> {
   );
 
   const snapshot: RepoSnapshot = { rootFiles };
+
+  const kmpBuild = findKmpBuild(root, MAX_DETECT_FILE_BYTES);
+  if (kmpBuild) snapshot.kmpBuild = kmpBuild;
 
   const pkgPath = path.join(root, "package.json");
   if (existsSync(pkgPath)) {

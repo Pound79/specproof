@@ -13,14 +13,40 @@ npx @pound79/specproof detect --json
 npx @pound79/specproof init --adapter auto
 ```
 
-`detect` はファイルを変更せず候補を表示します。`--json` で機械可読な結果を出します。`init` は `--adapter playwright` または `--adapter flutter` で明示的に選択できます。`auto` は高い確度の候補が1件、またはそれがなく中程度の候補が1件（React アプリなど）なら採用します。候補が競合する場合や確度が低い場合は明示してください。
+`detect` はファイルを変更せず候補を表示します。`--json` で機械可読な結果を出します。`init` は `--adapter` で明示的に選択できます。KMP の対応版と手順は下記を参照してください。`auto` は高い確度の候補が1件、またはそれがなく中程度の候補が1件（React アプリなど）なら採用します。候補が競合する場合や確度が低い場合は明示してください。
 
 | init のオプション | 意味 |
 |---|---|
-| `--adapter <playwright\|flutter\|auto>` | 必須。使用するアダプターを選択します。 |
+| `--adapter <playwright\|flutter\|kmp\|auto>` | 必須。使用するアダプターを選択します。 |
 | `--dir <e2e-dir>` | 生成先。リポジトリ内に置きます。既定と異なる場合は生成設定内のパスも更新します。 |
 | `--force` | 既存ファイルを上書きします。`.github/workflows/` の既存 CI ワークフローは `--force` でも上書きしないので、変更は手で統合します。 |
 | `--agent <claude\|codex>` | 完了後の案内を指定したエージェント向けにします。省略時は両方を表示します。 |
+
+## KMP
+
+Kotlin Multiplatform の新規プロジェクトは `kmp` を明示して始めます。空のリポジトリには `auto` が判定するための Gradle 設定がありません。配布版は `npx @pound79/specproof init --help` の一覧に `kmp` があれば、プロジェクト直下で `npx @pound79/specproof init --adapter kmp` を使えます。
+
+npm 公開前に試す場合は、KMP の足場を含む specproof のソースを用意し、そのルートから Node.js 24 以上で実行します。
+
+```sh
+SPECPROOF_ROOT="$(pwd -P)"
+npm ci
+npm run build
+mkdir ../my-kmp-app
+cd ../my-kmp-app
+node "$SPECPROOF_ROOT/cli/dist/index.js" init --adapter kmp
+```
+
+プロジェクト直下に `specproof.config.yaml`、`kmp-e2e/` に独立した Gradle プロジェクトができます。生成先は `--dir` で変更できます。生成した `kmp-e2e/README.md` に沿って JDK・Android SDK を準備し、実機またはエミュレーターを接続して、生成先で端末テストを実行します。
+
+```sh
+cd kmp-e2e
+sh gradlew :androidApp:connectedDebugAndroidTest
+```
+
+生成された traceability コマンドは、設定に固定したエンジンを npm から取得します。ソース版で静的検査する際はプロジェクト直下で `node "$SPECPROOF_ROOT/packages/traceability/dist/cli-check.js" --json` と `node "$SPECPROOF_ROOT/packages/traceability/dist/cli-stats.js" --json` を使うと、足場と同じリビジョンで検査できます。公開前に生成した場合は、KMP 対応版の npm 公開後に `specproof.config.yaml` と `.github/workflows/specproof-drift-check.yml` の両方の固定バージョンをその公開版へ更新してください。
+
+既存プロジェクトでは `detect --json` がリポジトリ直下・`kmp/`・`kmp-e2e/` と、それぞれの `app/`・`shared/`・`composeApp/` の Gradle ビルドファイルを調べます。Kotlin Multiplatform プラグインの適用、または標準の version catalog で対応する alias の適用が検出対象です。それ以外の配置では `--adapter kmp` を明示できます。複数候補が競合した場合は、テスト対象に合う adapter を明示してください。通常の再実行では、ルートの既存の `specproof.config.yaml`（または `.yml`）と既存ファイルを保持します。既に実行しているスイートは、[既存プロジェクトの設定例](https://github.com/Pound79/specproof/blob/main/docs/adapter-contract.md#kmp)に沿って feature と製品コードのパスを登録できます。
 
 ## エージェントへの導入
 
@@ -52,7 +78,7 @@ hardlink を持つ既存ファイルは、`--force` で上書きする時に拒�
 
 配置先に `.gitignore` が既にあると、`init` はそれを書き換えない（`--force` のときだけ雛形で上書きする）。
 その代わり、雛形の `.gitignore` にある秘密と実行結果の除外（playwright は `.env`・`.env.*`・`.npmrc`・
-`playwright/.auth`・`test-results`・`playwright-report`、flutter は `.env`・`.env.*`・`.npmrc`）のうち、
+`playwright/.auth`・`test-results`・`playwright-report`、flutter・kmp は `.env`・`.env.*`・`.npmrc`、kmp はさらに `*.jks`・`*.keystore`・`local.properties`）のうち、
 既存のファイルで除外されていない行を警告として stderr に並べる。比べるのは行の文字列で、末尾の空白と
 先頭の `/` を無視し、後の行の否定（`!.env` など）は前の除外を打ち消すとみなす。末尾の `/` はディレクトリの
 項目（`test-results/` など）では同じとみなし、ファイルの項目（`.env/` など）では除外とみなさない。

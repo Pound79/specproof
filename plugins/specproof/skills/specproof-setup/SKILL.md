@@ -2,7 +2,7 @@
 name: specproof-setup
 description: >
   Internal movement of the /specproof orchestrator: detect the framework
-  (Flutter / Playwright web), scaffold config + templates via `specproof init`,
+  (Flutter / Playwright web / KMP Android), scaffold config + templates via `specproof init`,
   then tailor specproof.config.yaml to the repo. Prefer running /specproof (the
   single entry point), which drives this automatically and then routes by mode;
   invoke this directly only to (re-)scaffold an already-detected repo.
@@ -12,7 +12,7 @@ description: >
 
 > 内部ムーブメント — 通常は `/specproof`（オーケストレータ）が駆動する。単体起動も可。
 
-対象リポジトリのフレームワーク (Flutter / Playwright web) を自動検出し、
+対象リポジトリのフレームワーク (Flutter / Playwright web / KMP Android) を自動検出し、
 `specproof init` でテンプレートを scaffold したうえで、
 `specproof.config.yaml` をリポジトリの実態に合わせて調整する。
 
@@ -23,10 +23,11 @@ specproof の E2E テストは **UI 層**（ブラウザ画面 or モバイル�
 
 - **ブラウザで操作できる Web アプリ** → playwright adapter（`baseUrl` に対してブラウザを開く）
 - **Flutter モバイル/デスクトップアプリ** → flutter adapter
+- **Kotlin Multiplatform の Android アプリ** → kmp adapter（Cucumber Android）
 
 したがって:
 - 「PHP リポだから対応していない」「Laravel だから特別な adapter が必要」等の懸念は**不要**。
-- adapter の選択は「**ユーザーが何で操作するか**」（ブラウザ or Flutter アプリ）で決まる。
+- adapter の選択は「**ユーザーが何で操作するか**」（ブラウザ・Flutter・KMP の Android アプリ）で決まる。
   サーバ側の言語・フレームワークは判断材料にならない。
 - Web アプリであれば `package.json` が無くても（あるいは `composer.json` しか無くても）
   **playwright adapter で正しい**。検出が候補なし/low の場合でも、ユーザーに「これは
@@ -34,9 +35,9 @@ specproof の E2E テストは **UI 層**（ブラウザ画面 or モバイル�
 
 ## 0. 前提チェック
 
-1. リポルートに `specproof.config.yaml` が**既に存在する場合**:
+1. リポルートに `specproof.config.yaml` または `specproof.config.yml` が**既に存在する場合**:
    - 「specproof は導入済みです」と伝え、設定の検証モードに切り替える。
-   - `npx -y -p @pound79/specproof-traceability specproof-check --json` で drift 確認を提案。
+   - 設定の `commands.traceabilityCheck` に従って drift 確認を提案する。実行する際は `/specproof` の「設定のコマンドを実行する前の確認」に従う。KMP の既存スイートは元の feature と製品用 source set を登録し、現在の Android instrumentation タスクを使う。
    - specproof の版を上げる依頼なら、§7「版を上げるとき」に進む。
    - `/specproof`（オーケストレータ）または `specproof-check`（drift 検知 CLI）を案内して終了。
    - **既存 config を上書きしない**（ユーザーが明示的に「再初期化してほしい」と言わない限り）。
@@ -72,11 +73,14 @@ npx -y @pound79/specproof detect --json
 >
 > detect が成功するまで adapter を推測で決めない（検出を飛ばすと「PHP だから非対応」等の誤判定に直結する）。
 
+KMP を使う場合は `init --help` に `kmp` がある CLI を使う。npm 版にまだ含まれない場合は、KMP 対応の specproof ソースを Node.js 24 以上で `npm ci`・`npm run build` する手順を案内する。以降は対象リポジトリを作業ディレクトリにして、同じソースの `cli/dist/index.js` を `node` で起動し、`detect --json`・`init --adapter kmp` の両方を実行する。静的検査もそのソースの `packages/traceability/dist/cli-check.js` を使える。
+
 出力 JSON の `candidates` 配列を読む:
 - **単一 high confidence** → Step 2 で要約を提示し、確認してから進む。
 - **単一 medium confidence** → 候補を提示し、「これはブラウザで操作する Web アプリですか？」
   と確認する。ユーザーが yes なら Step 2 に進み、no なら adapter/dir の選択を求める。
-- **複数候補 / low confidence / 候補なし** → 候補一覧を提示し、**必ずユーザーに選択を求める**。
+- **新規 KMP と指定された空のリポジトリ** → Gradle の情報がないため明示指定の `kmp` を使う。既定の生成先は `kmp-e2e`。
+- **複数候補 / low confidence / 選択の指定がなく候補なし** → 候補一覧を提示し、**必ずユーザーに選択を求める**。
   推測で着手しない。
 
 ### 検出の補足情報をリポから読み取る
@@ -111,7 +115,7 @@ npx -y @pound79/specproof init --adapter {{adapter}} --dir {{dir}}
 ```
 
 出力を確認し、scaffold されたファイル一覧をユーザーに報告する。
-既存ファイルが skip された場合はその旨を伝え、`--force` の使用について案内する。
+既存ファイルが skip された場合はその旨を伝える。既存 KMP に生成したサンプルは独立した Gradle プロジェクトである。既存アプリの動作を検証する場合は、現在の Android モジュール、feature・step・製品の配置、実行タスクに設定を合わせる。
 
 ## 4. specproof.config.yaml の調整（このスキルの付加価値）
 
@@ -132,6 +136,7 @@ npx -y @pound79/specproof init --adapter {{adapter}} --dir {{dir}}
 - **`projects`** — `.env.example` に admin 系の変数があれば `authed-admin` プロジェクトを有効化。
   なければ `authed` + `guest` のみ。
 - **`env`** — `.env.example` のキー名を `env.baseUrl` / `env.username` / `env.password` 等に反映。
+- **KMP 固有** — `layout.featuresDir` は Android runner が読む元の feature、`layout.implGlobs` は追跡する製品用 source set に合わせる。既存スイートの `commands` は実際の Gradle タスクに合わせる。
 - **flutter 固有** — `flutter.device` を開発環境に合わせる（macOS / Linux / Chrome）。
 
 - **`environments`（環境プロファイル）** — `.env.example` に環境サフィックス付きキー
@@ -145,7 +150,7 @@ npx -y @pound79/specproof init --adapter {{adapter}} --dir {{dir}}
     （`environments` は必須フィールドなので最低 1 エントリは必要）
 
 **調整しないもの**:
-- `tags`, `commands`, `fixtures` — テンプレートのデフォルトで十分。
+- `tags`, `commands`, `fixtures` — 生成したサンプルを使う場合はテンプレートの値を使う。
 - Gherkin 生成スタイル — `idiomGuide` で制御（テンプレート既定の system.md）。
 
 ## 5. 次の手順の案内（実行はしない）
@@ -167,6 +172,10 @@ npx -y @pound79/specproof init --adapter {{adapter}} --dir {{dir}}
 2. flutter pub get && dart run build_runner build --delete-conflicting-outputs
 3. flutter test integration_test/gherkin_suite_test.dart -d macos
 ```
+
+### KMP の場合
+
+生成先の `README.md` または `README_en.md` に従い、JDK と Android SDK を用意して実機またはエミュレーターを接続する。`cd {{dir}}` の後、`sh gradlew :androidApp:connectedDebugAndroidTest` でサンプルの端末 E2E を実行する。実行結果で対象シナリオを確認する。既存スイートではそのスイートのタスクを案内する。
 
 ## 6. ワークフロー接続
 
@@ -228,7 +237,7 @@ npx -y @pound79/specproof init --adapter {{adapter}} --dir {{dir}}
 - 既存の `specproof.config.yaml` を無断で上書きしない。
 - 検出が曖昧なら必ずユーザーに確認する（推測着手しない）。
 - `npm install`, `flutter create`, テスト実行等の重い副作用コマンドは自動実行しない。
-- 検出が候補なしなら未対応として正直に報告する。
+- 検出が候補なしならその結果を示し、明示された対象を使う。指定が無ければ対象を確認する。
 - config 調整は保守的に: 確信がない値には TODO コメントを残し、ユーザーに判断を委ねる。
 
 ## 設定解決の境界

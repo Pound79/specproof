@@ -2,7 +2,7 @@
 
 [日本語](./adapter-contract.md) | English
 
-The [configuration reference](./config-schema_en.md) defines types, required keys and compatibility. The two adapter templates supply working values and their READMEs describe how to run them.
+The [configuration reference](./config-schema_en.md) defines types, required keys and compatibility. The bundled adapter templates supply working values and their READMEs describe how to run them.
 
 ## 1. How adapters work
 
@@ -42,7 +42,9 @@ The engine does not launch the Flutter runner. Native Patrol interaction, flavor
 
 ## KMP
 
-For traceability in an existing Kotlin Multiplatform project using Cucumber Android:
+For a new Kotlin Multiplatform project, select `--adapter kmp` explicitly in the empty repository. The [CLI instructions](../cli/README.md#kmp) cover running the source checkout before npm publication. The [starter guide](../templates/kmp/README_en.md) covers Android SDK setup and running the sample on a device or emulator.
+
+For a project that already runs Cucumber Android, keep its Gradle modules, steps and runner. Set the following keys in the repository-root specproof configuration. Merge the layout fields with your existing settings:
 
 ```yaml
 adapter: kmp
@@ -54,7 +56,7 @@ layout:
     - "androidApp/src/main/**/*.kt"
 ```
 
-Point `featuresDir` to the source features supplied to the runner and select the production source sets to track with `implGlobs`. Start Japanese features with `# language: ja`. Existing manifest hashes stay valid when switching from an omitted adapter. The check and stats CLIs use standard Gherkin. Run device E2E through the project's Gradle task or test script. CLI detection and scaffolding cover Web and Flutter projects.
+Point `featuresDir` to the source features supplied to the runner and select the production source sets to track with `implGlobs`. Start Japanese features with `# language: ja`. Existing manifest hashes stay valid when switching from an omitted adapter. The check and stats CLIs use standard Gherkin. For device E2E, run the suite against a connected Android device or emulator using the project's instrumentation task, e.g. `./gradlew :androidApp:connectedDebugAndroidTest` for a module named `androidApp`. Check the instrumentation results for the expected scenarios and Examples rows.
 
 ## 4. Traceability engine
 

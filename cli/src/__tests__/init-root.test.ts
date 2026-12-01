@@ -8,6 +8,7 @@ import { scaffoldTemplate } from "../init.js";
 for (const [adapter, defaultDir] of [
   ["playwright", "packages/e2e"],
   ["flutter", "bdd_tests"],
+  ["kmp", "kmp-e2e"],
 ]) {
   for (const target of [".", defaultDir, "tests/bdd"]) {
     test(`${adapter}: ${target} の生成先と設定パスが一致する`, () => {
@@ -19,9 +20,22 @@ for (const [adapter, defaultDir] of [
         mkdirSync(tplDir);
         writeFileSync(
           path.join(tplDir, "specproof.config.yaml"),
-          `layout:\n  featuresDir: ${defaultDir}/features\n  manifest: ${defaultDir}/traceability.yaml\ncommands:\n  generate: cd ${defaultDir} && echo generate\n`,
+          `layout:
+  featuresDir: ${defaultDir}/features
+  manifest: ${defaultDir}/traceability.yaml
+examples:
+  domainName: ${defaultDir}/topic
+  specDoc: ${defaultDir}/docs/example.md
+conventions:
+  agentsDoc: ${defaultDir}/README.md
+commands:
+  generate: cd ${defaultDir} && echo generate
+`,
         );
-        writeFileSync(path.join(tplDir, "traceability.yaml"), "version: 1\nlinks: []\n");
+        writeFileSync(
+          path.join(tplDir, "traceability.yaml"),
+          `version: 1\nlinks:\n  - id: example\n    features:\n      - path: ${defaultDir}/features/example.feature\n`,
+        );
         mkdirSync(path.join(tplDir, "features"));
         writeFileSync(path.join(tplDir, "features", "example.feature"), "Feature: example\n");
         const result = scaffoldTemplate({
@@ -34,9 +48,13 @@ for (const [adapter, defaultDir] of [
         const config = readFileSync(path.join(repoRoot, "specproof.config.yaml"), "utf8");
         assert.ok(config.includes(`featuresDir: ${target}/features`));
         assert.ok(config.includes(`manifest: ${target}/traceability.yaml`));
+        assert.ok(config.includes(`agentsDoc: ${target}/README.md`));
+        assert.ok(config.includes(`specDoc: ${target}/docs/example.md`));
+        assert.ok(config.includes(`domainName: ${defaultDir}/topic`));
         const cdTarget = target === "." ? "." : `./${target}`;
         assert.ok(config.includes(`generate: cd ${cdTarget} && echo generate`));
-        assert.ok(existsSync(path.resolve(repoRoot, target, "traceability.yaml")));
+        const manifest = readFileSync(path.resolve(repoRoot, target, "traceability.yaml"), "utf8");
+        assert.ok(manifest.includes(`path: ${target}/features/example.feature`));
         assert.ok(existsSync(path.resolve(repoRoot, target, "features/example.feature")));
         assert.equal(result.layoutRewritten, target !== defaultDir);
       } finally {

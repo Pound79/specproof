@@ -50,7 +50,7 @@ config を書く必要も、scaffold を実行する必要も、フラグを覚�
 ```
 /specproof
   |
-  |-- 1. 検出      フレームワーク（Playwright / Flutter）とモード
+  |-- 1. 検出      フレームワーク（Playwright / Flutter / KMP）とモード
   |                （brownfield: 既存アプリ / greenfield: 新規アプリ）
   |
   |-- 2. Scaffold  e2e パッケージ、page object、step スタブ、config
@@ -98,9 +98,9 @@ config を書く必要も、scaffold を実行する必要も、フラグを覚�
 |---------------|-----------|---------|
 | **Web**（React, Vue, Next, Svelte, ...） | `playwright` | [playwright-bdd](https://github.com/vitalets/playwright-bdd) |
 | **Flutter** | `flutter` | [flutter_gherkin](https://github.com/nickmeinhold/flutter_gherkin) |
+| **Kotlin Multiplatform（Android ターゲット）** | `kmp` | Cucumber Android |
 
-scaffold CLI は `package.json` または `pubspec.yaml` から Web・Flutter を自動検出します。
-Cucumber Android を使う既存の Kotlin Multiplatform プロジェクトでは、[traceability の設定](docs/adapter-contract.md#kmp)に `adapter: kmp` を指定します。
+新規の KMP アプリでは、共有 Kotlin モジュール、Android アプリ、端末テストをまとめて生成できます。[CLI のセットアップ手順](cli/README_ja.md#kmp)を参照してください。既に Cucumber Android を使っている場合は、[KMP の設定例](docs/adapter-contract.md#kmp)に沿って既存の feature と製品コードを登録してください。
 
 specproof の方法論の中身は BDD（Gherkin）。feature は観測可能な振る舞いだけを
 書く黒箱仕様であり、LLM の入出力スキーマを兼ねる。
@@ -143,7 +143,7 @@ npx specproof-check --json
 AI コーディングエージェントを使わない場合は CLI で直接 scaffold できます:
 
 ```bash
-npx @pound79/specproof init --adapter playwright   # または flutter | auto
+npx @pound79/specproof init --adapter playwright
 ```
 
 実行後に次のステップが表示されます。リポルートの `specproof.config.yaml` をプロジェクト構成に
@@ -159,7 +159,7 @@ specproof は関心事を 3 層に分離しています:
    [`@pound79/specproof-traceability`](https://www.npmjs.com/package/@pound79/specproof-traceability):
    SHA-256 ハッシュで spec / impl / feature の drift を検知する依存最小の Node CLI。
 3. **足場テンプレート** -- フレームワーク別のスターターパッケージ
-   （`templates/playwright/`、`templates/flutter/`）。`specproof init` が展開する。
+   （`templates/playwright/`、`templates/flutter/`、`templates/kmp/`）。`specproof init` が展開する。
 
 ## 主要な概念
 

@@ -8,7 +8,7 @@ const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf
 const files = execFileSync("git", ["ls-files", "plugins/specproof/skills"], { encoding: "utf8" }).trim().split("\n").filter((file) => file.endsWith(".md"));
 const keys = [...new Set(files.flatMap((file) => [...read(file).matchAll(/\{\{config:([A-Za-z]\w*(?:\.[A-Za-z]\w*)*)\}\}/g)].map((match) => match[1])))];
 
-for (const adapter of ["playwright", "flutter"]) {
+for (const adapter of ["playwright", "flutter", "kmp"]) {
   test(`${adapter}: skill の参照キーがテンプレートまたは明示済み fallback で解決する`, () => {
     const config = parse(read(`templates/${adapter}/specproof.config.yaml`));
     const missing = keys.filter((key) => {
@@ -48,7 +48,7 @@ test("Flutter の宣言キーは setup skill が実ファイルと照合する",
   for (const key of Object.keys(config.flutter)) assert.ok(setup.includes(`{{config:flutter.${key}}}`), key);
 });
 
-for (const adapter of ["playwright", "flutter"]) {
+for (const adapter of ["playwright", "flutter", "kmp"]) {
   test(`${adapter}: sticky comment は偽マーカーを無視し最新の Actions bot だけ選ぶ`, () => {
     const workflow = read(`templates/${adapter}/github-workflows/specproof-drift-check.yml`);
     const declaration = workflow.match(/const existing = comments[\s\S]*?;/)?.[0];
@@ -186,7 +186,7 @@ test("implement スキルは E2E 側と製品側の検証を取り違えない",
   // テンプレートの commands.lint / typecheck は E2E パッケージを検査する。製品コードを変更する
   // スキルがそれを製品側の検証と報告すると、製品側の lint / 型検査を確認せずに済ませてしまう。
   const skill = read("plugins/specproof/skills/specproof-implement/SKILL.md");
-  for (const adapter of ["playwright", "flutter"]) {
+  for (const adapter of ["playwright", "flutter", "kmp"]) {
     const config = parse(read(`templates/${adapter}/specproof.config.yaml`));
     const e2eRoot = config.layout.e2eRoot;
     for (const key of ["lint", "typecheck"]) {
@@ -398,7 +398,7 @@ test("sync は spec の明示が無い確認を減らす変更を行わず停止
 
 // drift-check は PR のコードを checkout し、npm から取ったコードを実行する。そのジョブには書き込みの
 // トークンも認証情報も渡さず、コメントを書くジョブは PR や npm 由来のコードを一切実行しない。
-const DRIFT_WORKFLOWS = ["playwright", "flutter"].map(
+const DRIFT_WORKFLOWS = ["playwright", "flutter", "kmp"].map(
   (adapter) => `templates/${adapter}/github-workflows/specproof-drift-check.yml`,
 );
 const checkoutSteps = (workflow) =>
@@ -549,7 +549,7 @@ const BOT_COMMENT = {
   body: "<!-- specproof-drift-check -->\nold",
 };
 
-for (const adapter of ["playwright", "flutter"]) {
+for (const adapter of ["playwright", "flutter", "kmp"]) {
   test(`${adapter}: drift-check は同じ PR の古い実行を取り消す`, () => {
     const workflow = parse(read(`templates/${adapter}/github-workflows/specproof-drift-check.yml`));
     assert.match(String(workflow.concurrency?.group), /github\.event\.pull_request\.number/);
@@ -629,7 +629,7 @@ const HOSTILE = {
   bothSidesChanged: [],
 };
 
-for (const adapter of ["playwright", "flutter"]) {
+for (const adapter of ["playwright", "flutter", "kmp"]) {
   test(`${adapter}: report 由来の文字列は改行を潰したコードスパンに入れ、Markdown として解釈させない`, async () => {
     const sha = "e".repeat(40);
     const [[, { body }]] = await runCommentScript(adapter, {

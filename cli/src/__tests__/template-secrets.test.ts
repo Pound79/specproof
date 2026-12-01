@@ -24,7 +24,16 @@ const withTemp = (run: (dir: string) => void): void => {
     rmSync(dir, { recursive: true, force: true });
   }
 };
-const files = [".env", ".env.dev", ".env.production.local", ".env.example", ".npmrc"];
+const files = [
+  ".env",
+  ".env.dev",
+  ".env.production.local",
+  ".env.example",
+  ".npmrc",
+  "local.properties",
+  "debug.keystore",
+  "release.jks",
+];
 const dirs = [
   ".auth",
   "test-results",
@@ -33,6 +42,9 @@ const dirs = [
   ".features-gen-smoke",
   "build",
   "coverage",
+  ".gradle",
+  ".kotlin",
+  ".idea",
 ];
 
 for (const [names, isDirectory] of [

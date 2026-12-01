@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `specproof init --adapter kmp` で、共有 Kotlin モジュール、Android アプリ、日本語の feature、
+  Cucumber Android の端末テストを生成できる。既存アプリを登録する手順も掲載した。
+- `specproof init --adapter kmp` scaffolds a shared Kotlin module, an Android app, a Japanese
+  feature and a Cucumber Android device test. The adapter guide also covers registering an existing app.
+
 ## [0.10.0] - 2026-11-26
 
 ### Added

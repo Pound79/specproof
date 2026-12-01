@@ -32,7 +32,7 @@ describe("runDetect の表示", () => {
   test("候補が無ければ手動指定を案内する", async () => {
     const text = await run({ rootFiles: [] });
     assert.match(text, /No supported framework detected/);
-    assert.match(text, /specproof init --adapter <playwright\|flutter>/);
+    assert.match(text, /specproof init --adapter <playwright\|flutter\|kmp>/);
   });
 
   test("--json は判定結果だけを JSON で出す", async () => {

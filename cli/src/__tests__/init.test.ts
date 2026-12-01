@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { parse } from "yaml";
 import {
   runInit,
   buildNextSteps,
@@ -35,6 +36,43 @@ describe("runInit", () => {
   afterEach(async () => {
     process.chdir(originalCwd);
     await rm(root, { recursive: true, force: true });
+  });
+
+  it("共有モジュールで適用した KMP を見つけ、指定した配置先にガイドと追跡リンクを揃える", async () => {
+    await mkdir("gradle");
+    await mkdir("shared");
+    await writeFile("settings.gradle.kts", 'rootProject.name = "sample"\ninclude(":shared")\n');
+    await writeFile(
+      "gradle/libs.versions.toml",
+      '[versions]\nkotlin = "2.2.0"\n[plugins]\nmobile-core = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }\n',
+    );
+    await writeFile(
+      "build.gradle.kts",
+      "plugins {\n  alias(libs.plugins.mobile.core)\n    .apply(false)\n}\n",
+    );
+    await writeFile("shared/build.gradle.kts", "plugins { alias(libs.plugins.mobile.core) }");
+    const dir = "mobile tests";
+    await runInit({ adapter: "auto", dir });
+
+    const config = parse(await readFile("specproof.config.yaml", "utf8"));
+    expect(config.adapter).toBe("kmp");
+    expect(config.layout.e2eRoot).toBe(dir);
+    expect(config.examples.specDoc).toBe(`${dir}/docs/counter.md`);
+    expect(config.conventions.agentsDoc).toBe(`${dir}/README.md`);
+    expect(config.commands.smoke).toBe(
+      `cd -- './${dir}' && sh gradlew :androidApp:connectedDebugAndroidTest -PspecproofSmoke="$OLDPWD"`,
+    );
+    const manifest = parse(await readFile(config.layout.manifest, "utf8"));
+    const counter = manifest.links.find((link: { id: string }) => link.id === "counter");
+    expect(counter).toBeDefined();
+    for (const side of ["spec", "impl", "features"]) {
+      const references = counter[side];
+      expect(references.length).toBeGreaterThan(0);
+      for (const ref of references) {
+        expect(ref.path.startsWith(`${dir}/`)).toBe(true);
+        expect(existsSync(ref.path)).toBe(true);
+      }
+    }
   });
 
   it.each([false, true])("既存の .yml に force=%s を適用し .yaml を追加しない", async (force) => {
@@ -106,6 +144,7 @@ describe("runInit", () => {
       ["playwright/.auth", "test-results", "playwright-report", ".env.*", ".npmrc"],
     ],
     ["flutter", "bdd_tests", [".env.*", ".npmrc"]],
+    ["kmp", "kmp-e2e", ["local.properties", "*.jks", "*.keystore", ".env.*", ".npmrc"]],
   ])(
     "%s: 既存の .gitignore に足りない機密の除外を警告し、ファイルは変えない",
     async (adapter, dir, missing) => {
@@ -158,6 +197,26 @@ describe("resolveAutoAdapter", () => {
 
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
+  });
+
+  it("カタログの別名は実際の ID を照合し、コメントや文字列中の宣言を除く", async () => {
+    await mkdir(path.join(root, "gradle"));
+    const file = path.join(root, "gradle/libs.versions.toml");
+    const script = [
+      '/* plugins { kotlin("multiplatform") } */',
+      "plugins { alias(libs.plugins.kotlin.multiplatform) }",
+      'val example = """',
+      'plugins { id("org.jetbrains.kotlin.multiplatform") }',
+      '"""',
+    ].join("\n");
+    await writeFile(path.join(root, "build.gradle.kts"), script);
+    await writeFile(file, '[plugins]\nkotlin-multiplatform = "org.jetbrains.kotlin.jvm:2.2.0"\n');
+    await expect(resolveAutoAdapter(root)).rejects.toThrow(/Could not detect/);
+    await writeFile(
+      file,
+      '[plugins]\nkotlin-multiplatform = "org.jetbrains.kotlin.multiplatform:2.2.0"\n',
+    );
+    await expect(resolveAutoAdapter(root)).resolves.toEqual({ adapter: "kmp", dir: "kmp-e2e" });
   });
 
   it("auto-picks a lone medium-confidence candidate instead of erroring", async () => {

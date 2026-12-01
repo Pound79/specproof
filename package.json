@@ -2,7 +2,7 @@
   "name": "specproof",
   "private": true,
   "version": "0.0.0",
-  "description": "Framework-agnostic AI-development quality governance kit: a traceability engine + AI agent skills (SKILL.md standard) + per-framework BDD scaffolds (playwright web, Flutter flutter_gherkin).",
+  "description": "Framework-agnostic AI-development quality governance kit: a traceability engine, AI agent skills and BDD scaffolds for Playwright, Flutter and Kotlin Multiplatform.",
   "type": "module",
   "license": "MIT",
   "author": "Pound79",

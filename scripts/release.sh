@@ -172,16 +172,18 @@ fi
 # Globs mirror the "workspaces" field of the root package.json. The two
 # .claude-plugin manifests are NOT npm workspaces (npm version can't touch them)
 # but are bumped below in lockstep, so they belong in the snapshot set too.
+CONSUMER_PINS=()
+for adapter in playwright flutter kmp; do
+  CONSUMER_PINS+=("templates/$adapter/specproof.config.yaml"
+    "templates/$adapter/github-workflows/specproof-drift-check.yml")
+done
 RELEASE_FILES=(
   package-lock.json
   CHANGELOG.md
   cli/package.json
   .claude-plugin/marketplace.json
   plugins/specproof/.claude-plugin/plugin.json
-  templates/playwright/specproof.config.yaml
-  templates/flutter/specproof.config.yaml
-  templates/playwright/github-workflows/specproof-drift-check.yml
-  templates/flutter/github-workflows/specproof-drift-check.yml
+  "${CONSUMER_PINS[@]}"
 )
 for p in packages/*/package.json; do
   [ -e "$p" ] && RELEASE_FILES+=("$p")
@@ -322,15 +324,9 @@ NODE
 # --- mutate: bump generated consumer traceability pins ----------------------
 
 echo "==> Bumping generated consumer traceability pins to $VERSION"
-node - "$VERSION" <<'NODE'
+node - "$VERSION" "${CONSUMER_PINS[@]}" <<'NODE'
 const fs = require("node:fs");
-const [version] = process.argv.slice(2);
-const files = [
-  "templates/playwright/specproof.config.yaml",
-  "templates/flutter/specproof.config.yaml",
-  "templates/playwright/github-workflows/specproof-drift-check.yml",
-  "templates/flutter/github-workflows/specproof-drift-check.yml",
-];
+const [version, ...files] = process.argv.slice(2);
 const packageName = "@pound79/specproof-traceability";
 const pinnedVersion = new RegExp(
   `${packageName}@[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.]+)?`,

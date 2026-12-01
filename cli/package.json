@@ -5,7 +5,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "description": "Scaffolder CLI for specproof — keeps AI-written E2E tests honest. `specproof init` drops a config-driven behavior-test scaffold (Playwright / Flutter) plus a PR drift-check workflow into your repo.",
+  "description": "Scaffolder CLI for specproof — initialize behavior tests for Playwright, Flutter or Kotlin Multiplatform and check specification drift in pull requests.",
   "license": "MIT",
   "author": "Pound79",
   "homepage": "https://github.com/Pound79/specproof/tree/main/cli",
