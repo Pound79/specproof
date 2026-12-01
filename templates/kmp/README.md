@@ -27,7 +27,7 @@ sh gradlew :androidApp:connectedDebugAndroidTest
 
 ## シナリオと根拠を追加する
 
-受入条件は `androidApp/src/androidTest/assets/features/` の日本語 Gherkin に書きます。`CounterSteps.kt` と同じ要領で、画面を操作する step と、表示を照合する step を `androidApp/src/androidTest/kotlin/example/counter/test/` に追加します。テスト APK はこの feature をそのまま読みます。
+受け入れ条件は `androidApp/src/androidTest/assets/features/` の日本語 Gherkin に書きます。`CounterSteps.kt` と同じ要領で、画面を操作する step と、表示を照合する step を `androidApp/src/androidTest/kotlin/example/counter/test/` に追加します。テスト APK はこの feature をそのまま読みます。
 
 仕様を変える場合は、`docs/` に利用者から見える振る舞いを書き、それに対応する feature で期待値の不一致を確認してから実装します。既存実装からの feature の起草は初回の導入時に限ります。`traceability.yaml` の `counter` は仕様、共有実装、画面、feature をリポジトリルート基準のパスで結びます。ルート設定の `commands.traceabilityCheck` で差分を調べ、受け入れた変更のリンクだけを `specproof-update --link-id counter` で更新します。
 
