@@ -5,7 +5,7 @@
 | 目的 | ガイド |
 |---|---|
 | 導入して進め方を選ぶ | [はじめに](../README_ja.md)、[足場生成 CLI](../cli/README_ja.md) |
-| E2E を生成・実行する | [Playwright](../templates/playwright/README_ja.md)、[Flutter](../templates/flutter/README.md)、[Flutter の確認範囲](flutter-readiness.md) |
+| E2E を生成・実行する | [Playwright](../templates/playwright/README_ja.md)、[Flutter](../templates/flutter/README.md)、[Flutter の確認範囲](flutter-readiness.md)、[KMP の Android 端末テスト](../templates/kmp/README.md) |
 | 設定を調整する・アダプターを追加する | [設定リファレンス](config-schema.md)、[アダプター契約](adapter-contract.md) |
 | ドラフトをレビューする・仕様変更に追従する | [BDD 方法論](methodology.md)、[用語集](../CONTEXT.md) |
 | 警告を読み、どのリンクの基準値を更新するか決める | [トレーサビリティ CLI](../packages/traceability/README_ja.md) |

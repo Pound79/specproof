@@ -1,0 +1,71 @@
+adapter: kmp
+bddRunner: cucumber-android
+bddGenTool: none
+language: ja
+
+commands:
+  install: "cd kmp-e2e && sh gradlew :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest"
+  # Cucumber reads the packaged source features on the device.
+  generate: "cd kmp-e2e && sh gradlew :androidApp:assembleDebugAndroidTest"
+  typecheck: "cd kmp-e2e && sh gradlew :shared:jvmJar :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest"
+  lint: "cd kmp-e2e && sh gradlew :androidApp:lintDebug"
+  smoke: 'cd kmp-e2e && sh gradlew :androidApp:connectedDebugAndroidTest -PspecproofSmoke="$OLDPWD"'
+  traceabilityCheck: "npx -y -p @pound79/specproof-traceability@0.10.0 specproof-check"
+  traceabilityUpdate: "npx -y -p @pound79/specproof-traceability@0.10.0 specproof-update"
+  traceabilityList: "npx -y -p @pound79/specproof-traceability@0.10.0 specproof-list"
+  traceabilityStats: "npx -y -p @pound79/specproof-traceability@0.10.0 specproof-stats"
+
+layout:
+  e2eRoot: kmp-e2e
+  featuresDir: kmp-e2e/androidApp/src/androidTest/assets/features
+  stepsDir: kmp-e2e/androidApp/src/androidTest/kotlin/example/counter/test
+  stepFileExt: .kt
+  stepFileSuffix: Steps.kt
+  pagesDir: kmp-e2e/androidApp/src/main/kotlin/example/counter
+  candidateSuffix: Activity.kt
+  textConstants: kmp-e2e/androidApp/src/main/res/values/strings.xml
+  i18nSource: kmp-e2e/androidApp/src/main/res/values/strings.xml
+  manifest: kmp-e2e/traceability.yaml
+  specDir: kmp-e2e/docs
+  implGlobs:
+    - kmp-e2e/shared/src/commonMain/**/*.kt
+    - kmp-e2e/androidApp/src/main/**/*.kt
+  scratchDir: .specproof/drafts
+  e2eReadme: kmp-e2e/README.md
+  idiomGuide: kmp-e2e/README.md
+  testRunnerConfig: kmp-e2e/androidApp/src/androidTest/kotlin/example/counter/test/CounterSuite.kt
+
+fixtures: {}
+projects:
+  - name: android
+    tags: ""
+    features: [androidApp/src/androidTest/assets/features/counter.feature]
+environments:
+  - name: local
+    default: true
+    auth:
+      provider: none
+      description: The counter runs locally without authentication.
+conventions:
+  agentsDoc: kmp-e2e/README.md
+  i18nLintPlugin: none
+  stepFrameworkPattern: "Cucumber @Given, @When and @Then on Kotlin methods"
+  pendingStubBody: 'throw io.cucumber.java.PendingException()'
+strictUnregisteredImpl: false
+strictUnregisteredSpecHeadings: false
+tags:
+  slow: "@slow"
+  generate: "@generate"
+  admin: "@admin"
+  user: "@user"
+# Optional environment variable names for projects adding a server or a signed-in role.
+env:
+  baseUrl: E2E_BASE_URL
+  username: E2E_USERNAME
+examples:
+  domainName: counter
+  specDoc: kmp-e2e/docs/counter.md
+  internalConstants: [resource IDs]
+git:
+  commitScope: bdd
+  branchPrefix: bdd/

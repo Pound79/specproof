@@ -54,7 +54,7 @@ No config file to write, no scaffold to run, no flags to remember.
 ```
 /specproof
   |
-  |-- 1. Detect    your framework (Playwright / Flutter) and mode
+  |-- 1. Detect    your framework (Playwright / Flutter / KMP) and mode
   |                (brownfield: existing app / greenfield: new app)
   |
   |-- 2. Scaffold  e2e package, page objects, step stubs, config
@@ -105,9 +105,9 @@ Every decision that matters is yours. The AI proposes; you approve.
 |-----------|---------|--------|
 | **Web** (React, Vue, Next, Svelte, ...) | `playwright` | [playwright-bdd](https://github.com/vitalets/playwright-bdd) |
 | **Flutter** | `flutter` | [flutter_gherkin](https://github.com/nickmeinhold/flutter_gherkin) |
+| **Kotlin Multiplatform (Android target)** | `kmp` | Cucumber Android |
 
-The scaffold CLI detects Web and Flutter projects from `package.json` or `pubspec.yaml`.
-For an existing Kotlin Multiplatform project using Cucumber Android, select `adapter: kmp` in the [traceability configuration](docs/adapter-contract_en.md#kmp).
+Starting a new KMP app? Follow the [CLI setup instructions](cli/README.md#kmp) to generate a shared Kotlin module and an Android app with a device test. If you already run Cucumber Android, point specproof at your existing features and production sources using the [KMP configuration example](docs/adapter-contract_en.md#kmp).
 
 specproof's methodology is BDD (Gherkin) under the hood — features are
 black-box, observable-behavior specs that double as the LLM's I/O schema.
@@ -150,7 +150,7 @@ npx specproof-check --json
 If you're not using an AI coding agent, scaffold directly:
 
 ```bash
-npx @pound79/specproof init --adapter playwright   # or: flutter | auto
+npx @pound79/specproof init --adapter playwright
 ```
 
 The CLI prints next steps on completion. Edit `specproof.config.yaml` at your
@@ -168,7 +168,7 @@ specproof separates concerns into three layers:
    a minimal-dependency Node CLI that detects spec / impl / feature drift via
    SHA-256 hashes.
 3. **Scaffold templates** -- per-framework starter packages
-   (`templates/playwright/`, `templates/flutter/`), unpacked by `specproof init`.
+   (`templates/playwright/`, `templates/flutter/`, `templates/kmp/`), unpacked by `specproof init`.
 
 ## Key concepts
 

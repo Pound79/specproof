@@ -39,7 +39,7 @@ const fixture = (staged, workingTree, commitFailure = false, parallelStage = fal
   });
   json(".claude-plugin/marketplace.json", { metadata: { version: "0.3.0" } });
   json("plugins/specproof/.claude-plugin/plugin.json", { version: "0.3.0" });
-  for (const adapter of ["playwright", "flutter"]) {
+  for (const adapter of ["playwright", "flutter", "kmp"]) {
     for (const name of ["specproof.config.yaml", "github-workflows/specproof-drift-check.yml"]) {
       write(`templates/${adapter}/${name}`, "command: npx @pound79/specproof-traceability@0.3.0\n");
     }

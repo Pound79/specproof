@@ -31,10 +31,18 @@ The [release guide](../RELEASING.md) describes how `scripts/release.sh` pushes t
 - Still unconfirmed: completion of the planned trial on an external production Playwright suite.
 - The [Flutter status](flutter-readiness_en.md) lists current execution entry points and remaining work. The bundled template and skills do not read proposed extension keys for Patrol native operations or flavors.
 
+### Scaffolder improvements to evaluate
+
+| Proposal | Current behavior and workaround | Acceptance criteria |
+|---|---|---|
+| Preview an existing project's setup | `detect` reports framework candidates. `init` reports the files it wrote or skipped after making changes. To preview a setup, run it in a disposable copy of the project. | A read-only preview lists every destination and whether `init` would create, overwrite or skip it, including the root config and CI workflow. Compare the preview with a real run for the default directory, a custom directory and a file conflict with `--force`. |
+| Detect KMP modules with custom names | Detection checks known Gradle locations. In another module layout, select `--adapter kmp` explicitly. | Detect a KMP plugin in a custom module declared in `settings.gradle.kts` without executing Gradle. A fixture with only an Android module yields no KMP candidate, and a fixture with equally strong Web and KMP matches still requires an explicit choice. |
+| Run the KMP device test in CI | The packaging test checks static links and case counts. Developers can follow the generated README to test device behavior. | For scaffold changes, generate the sample with the packed CLI, run it on an Android emulator, and require one passing result for the expected scenario. Fail when zero tests run. |
+
 ## Decision records and history
 
 The [ADR index](adr/README.md) summarizes design decisions. The [history index](history/README.md) links earlier plans and validation notes. The [archived roadmap](history/2026-07-06-roadmap.md) and [archived improvement backlog](history/2026-07-06-improvement-backlog.md) record the completed Phase A and B items, audit identifiers and reasons. Historical Done labels and test counts describe the state at the time.
 
 ## Testing a consumer before publication
 
-Registry-based `npx` cannot resolve an unpublished candidate at the intended version. During `npm test`, `scaffold-traceability.test.mjs` substitutes local tarballs of that version for the package specs and runs all four generated traceability commands. It covers both adapters and installations at the repository root, default path and custom path. Registry availability requires a separately approved release. A fix PR does not publish packages.
+Registry-based `npx` cannot resolve an unpublished candidate at the intended version. During `npm test`, `scaffold-traceability.test.mjs` substitutes local tarballs of that version for the package specs and runs all four generated traceability commands. It exercises Playwright, Flutter and KMP at the repository root, at each adapter's default path and at a custom path. Registry availability requires a separately approved release. A fix PR does not publish packages.

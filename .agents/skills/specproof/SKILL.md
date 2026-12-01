@@ -2,7 +2,7 @@
 name: specproof
 description: >
   Single entry point to introduce and drive specproof in a repository. Detects the
-  framework (Playwright / Flutter) and the working mode (brownfield = add E2E to
+  framework (Playwright / Flutter / KMP) and the working mode (brownfield = add E2E to
   an existing app / greenfield = grow spec + E2E together), scaffolds config, then
   drives the right internal movement (bootstrap / new-feature / implement / sync)
   — stopping at every human gate with a handoff report. Use when the user says
@@ -69,15 +69,17 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 
 ## 0. 設定の解決 / 未導入なら scaffold
 
-1. リポルートの `specproof.config.yaml` を探す。
+1. リポルートの `specproof.config.yaml` または `specproof.config.yml` を探す。
    - **既にある** → 検証モード。`{{config:commands.traceabilityCheck}}` で drift を確認し、
-     既存 KMP の `adapter: kmp` は標準 Gherkin 用の静的検査。端末 E2E には consumer の実行手順を使う。
+     KMP は元の feature を標準 Gherkin として検査する。端末 E2E は設定に対応する Android instrumentation タスクで実行する。
      必要なら §3 / §5 のサイクルへ。specproof の版を上げるときは、`specproof-setup` の §7「版を上げるとき」に従い、
      新しい版で足された設定のキーを提案する。
    - **無い** → `specproof-setup` ムーブメントを駆動して導入する: `npx -y @pound79/specproof detect --json`
-     で adapter を検出（曖昧なら「ブラウザで操作する Web アプリですか？」と 1 問だけ確認）→
+     で adapter を検出（曖昧なら対象が Web・Flutter・KMP の Android のどれかを確認）→
      `npx -y @pound79/specproof init --adapter <adapter> --dir <dir>` で scaffold →
      config をリポの実態に合わせて調整（baseUrl / language / layout / projects / environments）。
+     新規 KMP と明示された空のリポジトリは `kmp` を選び、既定の生成先を `kmp-e2e` とする。
+     KMP は `init --help` の adapter 一覧を確かめる。npm 版が未対応なら `specproof-setup` §1 のソース版を使う。
      **重い副作用（npm install 等）は実行せず案内のみ**。
      - **detect が落ちても推測着手しない**（出力を見ずに adapter を断定するのは禁止）。エラー別に対処:
        - **`ENOVERSIONS`（No versions available）** → registry 問題ではなく **`min-release-age` cooldown**
@@ -96,7 +98,7 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 
 > **前提: adapter はバックエンド実装言語に依存しない。** E2E が操作するのは UI 層（ブラウザ画面 or
 > モバイル画面）であり、サーバ側が PHP/Laravel/Go/Python/Ruby/Java/何でも**関係ない**。
-> **ブラウザで操作できる Web アプリ → playwright**、**Flutter アプリ → flutter**。detect は
+> **ブラウザで操作できる Web アプリ → playwright**、**Flutter アプリ → flutter**、**KMP の Android アプリ → kmp**。detect は
 > `composer.json` / `artisan` 等を検知すると `web backend:` シグナルとして **playwright 候補を
 > medium に積む**（`cli/src/detect.ts`）＝バックエンドの言語は「未対応」の理由にならない。
 > 「PHP/Laravel だから adapter と噛み合わない」と言ってはならない。ブラウザ UI を持たない**純 API**

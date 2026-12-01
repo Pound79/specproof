@@ -13,6 +13,7 @@ spec <-> impl <-> feature のトレーサビリティ駆動 BDD フローを、f
 | S1/S2・静的 CLI | [roadmap](docs/roadmap.md)、[traceability README](packages/traceability/README.md) | `packages/traceability/src/`（S1: `feature-scan.ts` / `stats.ts` / `cli-stats.ts`、S2: `manifest.ts` / `update.ts`） |
 | 設定・adapter 境界 | [config-schema](docs/config-schema.md)、[adapter-contract](docs/adapter-contract.md) | `packages/traceability/src/config.ts`、`templates/*/specproof.config.yaml` |
 | Flutter 実行 | [Flutter template README](templates/flutter/README.md)、[残件](docs/flutter-readiness.md) | `templates/flutter/`、`cli/src/init.ts` |
+| KMP の新規導入・Android 端末テスト | [KMP template README](templates/kmp/README.md)、[既存アプリの設定](docs/adapter-contract.md#kmp) | `templates/kmp/`、`cli/src/detect.ts` / `init.ts` |
 | skill・BDD 規則 | [methodology](docs/methodology.md)、対象 skill の `SKILL.md` | `plugins/specproof/skills/` |
 | セキュリティ・信頼境界 | [security-model](docs/security-model.md)、[SECURITY.md](SECURITY.md) | `packages/traceability/src/resolve.ts`、`cli/src/path-security.ts`、`templates/*/github-workflows/` |
 | scaffold・agent 導入 | [cli README](cli/README.md) | `cli/src/detect.ts` / `init.ts` / `setup-agent.ts` |

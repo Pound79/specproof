@@ -15,7 +15,7 @@ const VALID_AGENT_FLAGS = ["claude", "codex"] as const;
 const usage = `specproof — BDD behavior-test kit scaffolder
 
 Usage:
-  specproof init --adapter <playwright|flutter|auto> [--dir <e2e-dir>] [--force] [--agent <claude|codex>]
+  specproof init --adapter <playwright|flutter|kmp|auto> [--dir <e2e-dir>] [--force] [--agent <claude|codex>]
   specproof detect [--json]
   specproof setup-agent <codex|claude> [--force]
 
@@ -25,7 +25,7 @@ Commands:
   setup-agent   Install specproof skills for a specific AI coding agent.
 
 Options (init):
-  --adapter   Test framework adapter (playwright | flutter | auto). Required.
+  --adapter   Test framework adapter (playwright | flutter | kmp | auto). Required.
   --dir       Target directory for the e2e package.
   --force     Overwrite existing files instead of skipping them.
   --agent     Tailor next-steps to an agent (claude | codex). Omit for both.

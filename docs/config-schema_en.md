@@ -2,7 +2,7 @@
 
 [日本語](./config-schema.md) | English
 
-Put one configuration file at the consumer repository root. The skills read its values when resolving `{{placeholder}}` tokens. Start from the [Playwright example](../templates/playwright/specproof.config.yaml) or the [Flutter example](../templates/flutter/specproof.config.yaml).
+Put one configuration file at the consumer repository root. The skills read its values when resolving `{{placeholder}}` tokens. Start from the [Playwright example](../templates/playwright/specproof.config.yaml), [Flutter example](../templates/flutter/specproof.config.yaml) or [KMP example](../templates/kmp/specproof.config.yaml).
 
 ## Principles and validation
 
@@ -12,7 +12,7 @@ Use `specproof.config.yaml` or `specproof.config.yml` at the root, as a regular 
 
 | Key | Required | Purpose |
 |---|---|---|
-| `adapter` | Yes for skills | `playwright`, `flutter` or `kmp`. Existing KMP suites use [standard Gherkin](./adapter-contract_en.md#kmp). The engine reads Flutter features with the Dart runner's rules. |
+| `adapter` | Yes for skills | `playwright`, `flutter` or `kmp`. KMP suites use [standard Gherkin](./adapter-contract_en.md#kmp). The engine reads Flutter features with the Dart runner's rules. |
 | `bddRunner`, `bddGenTool` | Yes | BDD runner and generator identifiers, e.g. `playwright-bdd` and `bddgen`. |
 | `language` | Yes for skills | Gherkin dialect, e.g. `ja`. With `adapter: flutter`, use `en` or `ja`, the dialects the engine's Dart-runner parser reads; any other value fails when features are read. |
 | `strictUnregisteredImpl` | No, default false | Escalate `unregistered-impl` under `--strict`. Broad implementation globs can otherwise produce many advisories. |
@@ -48,7 +48,7 @@ Paths are relative to the repository root. The manifest, page and feature direct
 | `implExcludeGlobs` | No | Exclude matches from the unregistered implementation advisory only. Uses the same syntax and limits. See below. |
 | `specHeadingIgnore` | No | Ignore all unregistered headings in `<path>` or one in `<path>#<heading>`, split at the first `#`. Registered drift and duplicate-heading checks still apply. The CLI counts exclusions and JSON exposes `excludedAdvisories.unregisteredSpecHeading`. |
 | `scratchDir`, `testRunnerConfig`, `idiomGuide` | No | Scratch workspace, runner configuration and local step idioms |
-| `e2eReadme` | No | README for bootstrap/implement. Both templates include one. In a custom scaffold document workflows by change origin, the one-time bootstrap rule and rationale document conventions. |
+| `e2eReadme` | No | README for bootstrap/implement. The bundled templates include one. In a custom scaffold document workflows by change origin, the one-time bootstrap rule and rationale document conventions. |
 
 `implExcludeGlobs` never suppresses drift for a registered reference. The CLI prints the count and JSON exposes `excludedAdvisories.unregisteredImpl`. Init supplies common Playwright exclusions (`**/__tests__/**`, `**/__mocks__/**`, `**/*.test.*`, `**/*.spec.*`) or Flutter exclusions (`**/*_test.dart`, `**/*.g.dart`, `**/*.freezed.dart`, `**/*.mocks.dart`). Even without exclusions, check summarizes such test-like names in text and annotations. Use `--include-tests` to list them. JSON, exit status and strict failures retain them. With that flag, at least five test-like files and no configured exclusions produce a configuration hint. Review globs before enabling strict enforcement as they act on names alone.
 
@@ -59,7 +59,7 @@ Map fixture names to page-object files under `fixtures` when the skills generate
 | Block | Requirement and keys |
 |---|---|
 | `runner` | Optional Playwright settings: `device` (default `Desktop Chrome`), `webServerCommand`, `globalTeardown`, `i18nLocaleStorageKey`. |
-| `tags` | Declare canonical slow/generate/admin/user tags. Fixed state tags need no aliases. A config with `tags.fixme` or `tags.skip` is rejected. `tags.slow` (default `@slow`) is the single tag smoke excludes; it cannot be a state tag. Playwright's `test:smoke` detects smoke through the environment variable `SPECPROOF_SMOKE=1` and excludes `tags.slow` in the tag expression; to get the smoke exclusion when launching `bddgen` and `playwright` directly rather than through the npm script, set `SPECPROOF_SMOKE=1` for both, because the exclusion also applies at generation time. Accepted values differ by adapter. Flutter (`tool/smoke.dart` validates `^@\w[^@()&\s\\]*$`) accepts only a tag whose first character after `@` is an ASCII letter, digit or `_`, with no `&`, parentheses, whitespace, second `@` or backslash. Playwright rejects a tag containing whitespace, parentheses, a second `@` or a backslash. For example, `@長時間` works with Playwright but not with Flutter. |
+| `tags` | Declare canonical slow/generate/admin/user tags. Fixed state tags need no aliases. A config with `tags.fixme` or `tags.skip` is rejected. For Playwright and Flutter, `tags.slow` (default `@slow`) selects the tag excluded from smoke. It cannot be a state tag. Playwright's `test:smoke` detects smoke through the environment variable `SPECPROOF_SMOKE=1` and excludes `tags.slow` in the tag expression; to get the smoke exclusion when launching `bddgen` and `playwright` directly rather than through the npm script, set `SPECPROOF_SMOKE=1` for both, because the exclusion also applies at generation time. Accepted values differ by adapter. Flutter (`tool/smoke.dart` validates `^@\w[^@()&\s\\]*$`) accepts only a tag whose first character after `@` is an ASCII letter, digit or `_`, with no `&`, parentheses, whitespace, second `@` or backslash. Playwright rejects a tag containing whitespace, parentheses, a second `@` or a backslash. For example, `@長時間` works with Playwright but not with Flutter. |
 | `projects[]` | Declare runner profiles with `name`, `tags`, optional `features` selection and `conditional`. Playwright also reads `storageState`, `setup` and `credentialsEnv` (`username`, `password`, `newPassword`). Tag expressions must have balanced parentheses and must leave state tags alone. |
 | `env` | Logical environment variable names. Declare `baseUrl`. `adminUsername` can control the authed-admin profile. |
 | `environments[]` | Declare at least one runtime environment. See [environments](#environments). |
@@ -177,6 +177,8 @@ The initial review compared 143 hardcoded tokens against the config, identifying
 
 ## Skill resolution and template examples
 
-Both templates declare `layout.i18nSource`, conventions, examples and git settings. Replace illustrative paths for i18n, project agent instructions and specs with existing files. These example paths do not permit skills to create or fill in missing paths; skills MUST NOT do so. `i18nLintPlugin: none` explicitly means no dedicated lint and must be reported as unverified. `conventions.pendingStubBody` is a pending example that always fails; never replace it with an empty, passing implementation. Optional service tags such as `tags.sf` are consumer-specific; also tag slow external-service scenarios appropriately.
+The Playwright and Flutter templates declare `layout.i18nSource`, conventions, examples and git settings. Replace illustrative paths for i18n, project agent instructions and specs with existing files. These example paths do not permit skills to create or fill in missing paths; skills MUST NOT do so. `i18nLintPlugin: none` explicitly means no dedicated lint and must be reported as unverified. `conventions.pendingStubBody` is a pending example that always fails; never replace it with an empty, passing implementation. Optional service tags such as `tags.sf` are consumer-specific; also tag slow external-service scenarios appropriately.
+
+The KMP starter’s `commands.smoke` passes the absolute configuration directory to Gradle with `-PspecproofSmoke` and excludes cases with either of the repository’s configured `tags.slow` and `tags.generate` tags. Each value must be a single non-state tag. Whitespace, parentheses, an additional `@` and backslashes are excluded. Omitting the property runs the full device suite. Both entries exclude `@draft`, `@human` and `@out-of-scope` and include cases tagged only `@red-contract`. KMP declares `projects` and `environments` for the skills. Device filtering is controlled by the two commands. Compare the executed scenario names and counts in the device report.
 
 Flutter projects, env and environments inform the skills. They do not automatically configure Dart authentication or filters; the sample counter needs neither credentials nor a URL. Setup verifies `flutter.*` against pubspec, build configuration and real commands. Playwright uses `projects[].storageState` for saved authentication. Stop on missing required keys. Use only the applicable skill's stated optional fallback and clearly disclose any self-review.

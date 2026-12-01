@@ -48,6 +48,14 @@ run 結果・正式 GREEN・時系列・進捗 UI は別ツールの責務とい
 - Flutter の現行実行入口・残件は [flutter-readiness](./flutter-readiness.md)。
   Patrol の native 操作・flavor 等の拡張キーは未採択案で、同梱 template/skill は読まない。
 
+### scaffold CLI の改善候補
+
+| 提案 | 現在の動作と回避方法 | 完了条件 |
+|---|---|---|
+| 既存プロジェクトへの導入差分を事前に表示する | `detect` はフレームワーク候補を返し、`init` は書き込み後に作成・スキップしたファイルを報告する。現在はリポジトリの作業用コピーで試せる。 | 書き込みを行わず、ルート設定と CI ワークフローを含む全配置先について作成・上書き・スキップを表示する。既定配置、独自配置、`--force` で既存ファイルと競合する場合に、表示と実行結果が一致する。 |
+| 任意の名前の KMP モジュールを検出する | 自動検出は既知の Gradle 配置を調べる。それ以外のモジュール配置では `--adapter kmp` を明示できる。 | Gradle を実行せず、`settings.gradle.kts` が参照する独自名のモジュールで KMP プラグインを検出する。Android 専用の fixture は KMP 候補を返さず、Web と KMP が同じ高確度で共存する fixture では選択を求める。 |
+| KMP 雛形の端末テストを CI で継続する | 梱包テストは静的な参照と件数を検査する。端末での振る舞いは生成先の手順で確認できる。 | 雛形を変更した PR で梱包済み CLI からサンプルを生成し、Android エミュレーターのレポートに対象シナリオが1件成功したことを確認する。対象が0件の場合も失敗にする。 |
+
 ## 履歴
 
 設計判断は [ADR 索引](adr/README_ja.md)、過去の計画と検証記録は [履歴索引](history/README_ja.md) で参照できる。
@@ -60,6 +68,6 @@ run 結果・正式 GREEN・時系列・進捗 UI は別ツールの責務とい
 
 同版の未公開候補は registry の `npx` では解決できない。`npm test` の
 `scaffold-traceability.test.mjs` はローカルの同版 tarball に package spec だけを置換し、
-両 adapter の root/既定/custom 配置で4つの生成済み traceability コマンドを実行する。
+Playwright・Flutter・KMP について、リポジトリ直下・各 adapter の既定パス・独自パスで4つの生成済み traceability コマンドを実行する。
 これは npm 公開の代わりではなく、公開前検証である。registry からの利用開始には
 別途承認されたリリースが必要で、修正PRから公開処理は行わない。

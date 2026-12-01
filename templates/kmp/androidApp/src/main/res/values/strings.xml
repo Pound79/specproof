@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">カウンター</string>
+    <string name="increment">増やす</string>
+</resources>

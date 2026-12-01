@@ -17,6 +17,7 @@ import {
 import {
   assertScaffoldDirectory,
   rewriteScaffoldConfig,
+  rewriteScaffoldManifest,
   shellCdCommand,
 } from "./scaffold-config.js";
 import { printable } from "./display-text.js";
@@ -33,7 +34,7 @@ export interface InitOptions {
   agent?: AgentType;
 }
 
-const SUPPORTED = ["playwright", "flutter", "auto"];
+const SUPPORTED = ["playwright", "flutter", "kmp", "auto"];
 
 // 既存の .gitignore を比べるために読む上限。これを超えるものは読まない。
 const GITIGNORE_MAX_BYTES = 1024 * 1024;
@@ -93,17 +94,23 @@ const SCAFFOLD_EXCLUDED_DIRS = new Set([
   ".features-gen-smoke",
   "build",
   "coverage",
+  ".gradle",
+  ".kotlin",
+  ".idea",
 ]);
 const SCAFFOLD_EXCLUDED_FILES = new Set([
   ".flutter-plugins",
   ".flutter-plugins-dependencies",
   "pubspec.lock",
+  "local.properties",
 ]);
 
 export const isScaffoldExcluded = (name: string, isDirectory: boolean): boolean =>
   name === ".env" ||
   name.startsWith(".env.") ||
   name === ".npmrc" ||
+  name.endsWith(".keystore") ||
+  name.endsWith(".jks") ||
   (isDirectory ? SCAFFOLD_EXCLUDED_DIRS.has(name) : SCAFFOLD_EXCLUDED_FILES.has(name));
 
 const resolveTargetDir = (repoRoot: string, dir: string): string => {
@@ -134,7 +141,7 @@ export async function resolveAutoAdapter(
   if (result.candidates.length === 0) {
     throw new Error(
       "Could not detect a supported framework from the repository files.\n" +
-        "Specify an adapter explicitly: specproof init --adapter <playwright|flutter>",
+        "Specify an adapter explicitly: specproof init --adapter <playwright|flutter|kmp>",
     );
   }
   const summary = result.candidates
@@ -145,7 +152,7 @@ export async function resolveAutoAdapter(
     .join("\n");
   throw new Error(
     `Ambiguous detection — multiple or low-confidence candidates found:\n${summary}\n\n` +
-      "Specify an adapter explicitly: specproof init --adapter <playwright|flutter>",
+      "Specify an adapter explicitly: specproof init --adapter <playwright|flutter|kmp>",
   );
 }
 
@@ -172,7 +179,7 @@ ${CODEX_NEXT_STEPS}`;
 
 /** Literal e2e-package path baked into each template's specproof.config.yaml. */
 const templateDefaultDir = (adapter: string): string =>
-  adapter === "flutter" ? "bdd_tests" : "packages/e2e";
+  adapter === "kmp" ? "kmp-e2e" : adapter === "flutter" ? "bdd_tests" : "packages/e2e";
 
 export interface ScaffoldResult {
   configName: string;
@@ -294,6 +301,9 @@ export function scaffoldTemplate(params: {
         const content = rewriteScaffoldConfig(raw, templateDefaultDir, e2eRelPosix);
         if (e2eRelPosix !== templateDefaultDir && content !== raw) layoutRewritten = true;
         writeFileSync(dest, content);
+      } else if (mappedRel === "traceability.yaml" && e2eRelPosix !== templateDefaultDir) {
+        const raw = readFileSync(path.join(tplDir, rel), "utf8");
+        writeFileSync(dest, rewriteScaffoldManifest(raw, templateDefaultDir, e2eRelPosix));
       } else if (base === "biome.template.json") {
         const raw = readFileSync(path.join(tplDir, rel), "utf8");
         let content = raw;
@@ -342,7 +352,7 @@ export function scaffoldTemplate(params: {
 export async function runInit(opts: InitOptions): Promise<void> {
   let { adapter } = opts;
   if (!adapter) {
-    throw new Error("--adapter is required (playwright | flutter | auto)");
+    throw new Error("--adapter is required (playwright | flutter | kmp | auto)");
   }
   if (!SUPPORTED.includes(adapter)) {
     throw new Error(`Unknown adapter "${adapter}". Supported: ${SUPPORTED.join(", ")}`);
@@ -361,7 +371,7 @@ export async function runInit(opts: InitOptions): Promise<void> {
     throw new Error(`No template found for adapter "${adapter}" at ${tplDir}`);
   }
 
-  const fallbackDir = autoDir ?? (adapter === "flutter" ? "bdd_tests" : "packages/e2e");
+  const fallbackDir = autoDir ?? templateDefaultDir(adapter);
   const e2eDir = resolveTargetDir(repoRoot, opts.dir ?? fallbackDir);
   const force = opts.force ?? false;
 
@@ -408,14 +418,18 @@ export async function runInit(opts: InitOptions): Promise<void> {
   console.log(nextSteps);
 
   const manualSteps =
-    adapter === "flutter"
+    adapter === "kmp"
       ? `  a. Edit ${configName} at the repo root.
+  b. Start an Android emulator or connect an Android device (see the project's README.md).
+  c. ${shellCdCommand(e2eRelative)} && sh gradlew :androidApp:connectedDebugAndroidTest`
+      : adapter === "flutter"
+        ? `  a. Edit ${configName} at the repo root.
   b. ${shellCdCommand(e2eRelative)} && flutter create --platforms=macos --project-name bdd_tests .
   c. flutter pub get && dart run build_runner build --delete-conflicting-outputs
   d. flutter test integration_test/gherkin_suite_test.dart -d macos
 
   See ${e2eLabel}/README.md for the verified Japanese-Gherkin recipe and gotchas.`
-      : `  a. Edit ${configName} at the repo root.
+        : `  a. Edit ${configName} at the repo root.
   b. ${shellCdCommand(e2eRelative)} && npm install && npm run install:browsers
   c. Copy .env.example to .env and fill in credentials.
   d. npm run test:smoke`;

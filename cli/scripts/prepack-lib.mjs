@@ -10,11 +10,13 @@ import path from "node:path";
 const EXCLUDED_DIRS = new Set([
   ".dart_tool", "node_modules", ".git", ".auth", "test-results",
   "playwright-report", ".features-gen", ".features-gen-smoke", "build", "coverage",
+  ".gradle", ".kotlin", ".idea",
 ]);
 const EXCLUDED_FILES = new Set([
   ".flutter-plugins",
   ".flutter-plugins-dependencies",
   "pubspec.lock",
+  "local.properties",
 ]);
 
 export const includeInBundle = (src) => {
@@ -28,7 +30,7 @@ export const includeInBundle = (src) => {
   if (!entry.isFile()) {
     throw new Error(`Source tree entry must be a regular file: ${src}`);
   }
-  return !EXCLUDED_FILES.has(name);
+  return !EXCLUDED_FILES.has(name) && !name.endsWith(".jks") && !name.endsWith(".keystore");
 };
 
 export const bundle = (sources) => {

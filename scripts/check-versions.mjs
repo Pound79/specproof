@@ -10,7 +10,7 @@
 //   Claude Code plugin .claude-plugin/marketplace.json (metadata.version)
 //                      plugins/specproof/.claude-plugin/plugin.json (version)
 //                      (bumped explicitly by release.sh)
-//   Consumer pins      both adapter configs + generated drift workflows
+//   Consumer pins      adapter configs + generated drift workflows
 //                      (bumped explicitly by release.sh)
 //
 // `npm version --workspaces` only touches npm workspaces, so the plugin
@@ -68,26 +68,18 @@ const SOURCES = [
     file: "plugins/specproof/.claude-plugin/plugin.json",
     get: jsonVersion((json) => json.version),
   },
-  {
-    label: "playwright config pin",
-    file: "templates/playwright/specproof.config.yaml",
-    get: traceabilityPinVersion,
-  },
-  {
-    label: "flutter config pin",
-    file: "templates/flutter/specproof.config.yaml",
-    get: traceabilityPinVersion,
-  },
-  {
-    label: "playwright workflow pin",
-    file: "templates/playwright/github-workflows/specproof-drift-check.yml",
-    get: traceabilityPinVersion,
-  },
-  {
-    label: "flutter workflow pin",
-    file: "templates/flutter/github-workflows/specproof-drift-check.yml",
-    get: traceabilityPinVersion,
-  },
+  ...["playwright", "flutter", "kmp"].flatMap((adapter) => [
+    {
+      label: `${adapter} config pin`,
+      file: `templates/${adapter}/specproof.config.yaml`,
+      get: traceabilityPinVersion,
+    },
+    {
+      label: `${adapter} workflow pin`,
+      file: `templates/${adapter}/github-workflows/specproof-drift-check.yml`,
+      get: traceabilityPinVersion,
+    },
+  ]),
 ];
 
 const rows = SOURCES.map((source) => {

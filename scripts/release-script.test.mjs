@@ -14,7 +14,7 @@ assert.ok(npmPath, "実 npm の実行ファイルが必要");
 function fixture({ version = "0.3.0", branch = "main", corruptLock = "", existingTag = "", dirty = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "specproof-release-script-"));
   const json = (file, value) => writeFileSync(join(root, file), JSON.stringify(value, null, 2) + "\n");
-  for (const dir of ["scripts", "cli", "packages/traceability", ".claude-plugin", "plugins/specproof/.claude-plugin", "templates/playwright/github-workflows", "templates/flutter/github-workflows", "bin"]) {
+  for (const dir of ["scripts", "cli", "packages/traceability", ".claude-plugin", "plugins/specproof/.claude-plugin", "templates/playwright/github-workflows", "templates/flutter/github-workflows", "templates/kmp/github-workflows", "bin"]) {
     mkdirSync(join(root, dir), { recursive: true });
   }
   json("package.json", { name: "release-fixture", private: true, version: "0.0.0", workspaces: ["packages/*", "cli"] });
@@ -22,7 +22,7 @@ function fixture({ version = "0.3.0", branch = "main", corruptLock = "", existin
   json("packages/traceability/package.json", { name: "@fixture/traceability", version });
   json(".claude-plugin/marketplace.json", { metadata: { version } });
   json("plugins/specproof/.claude-plugin/plugin.json", { version });
-  for (const adapter of ["playwright", "flutter"]) {
+  for (const adapter of ["playwright", "flutter", "kmp"]) {
     writeFileSync(join(root, `templates/${adapter}/specproof.config.yaml`), `command: npx @pound79/specproof-traceability@${version}\n`);
     writeFileSync(join(root, `templates/${adapter}/github-workflows/specproof-drift-check.yml`), `run: npx @pound79/specproof-traceability@${version}\n`);
   }
@@ -93,7 +93,7 @@ process.exit(r.status??92);
   writeFileSync(join(root, "bin/rm"), '#!/bin/sh\nset -eu\nfor file in "$@"; do\ncase "$file" in -*) continue ;; esac\nmv "$file" "$file-retained"\ndone\n', { mode: 0o755 });
   copyFileSync(join(root, "package-lock.json"), join(root, "initial-lock.json"));
   env.PATH = join(root, "bin") + ":" + process.env.PATH;
-  const managed = ["package-lock.json", "cli/package.json", "packages/traceability/package.json", "CHANGELOG.md", ".claude-plugin/marketplace.json", "plugins/specproof/.claude-plugin/plugin.json", ...["playwright", "flutter"].flatMap((adapter) => [`templates/${adapter}/specproof.config.yaml`, `templates/${adapter}/github-workflows/specproof-drift-check.yml`])];
+  const managed = ["package-lock.json", "cli/package.json", "packages/traceability/package.json", "CHANGELOG.md", ".claude-plugin/marketplace.json", "plugins/specproof/.claude-plugin/plugin.json", ...["playwright", "flutter", "kmp"].flatMap((adapter) => [`templates/${adapter}/specproof.config.yaml`, `templates/${adapter}/github-workflows/specproof-drift-check.yml`])];
   const before = Object.fromEntries(managed.map((file) => [file, readFileSync(join(root, file), "utf8")]));
   const calls = (file) => existsSync(join(root, file)) ? readFileSync(join(root, file), "utf8").trim().split("\n").map(JSON.parse) : [];
   return {
@@ -139,7 +139,7 @@ test("0.2.2 から 0.3.0 へ更新し全 workspace と lock を対象版に揃�
   }
   assert.equal(JSON.parse(f.read(".claude-plugin/marketplace.json")).metadata.version, "0.3.0");
   assert.equal(JSON.parse(f.read("plugins/specproof/.claude-plugin/plugin.json")).version, "0.3.0");
-  for (const adapter of ["playwright", "flutter"]) {
+  for (const adapter of ["playwright", "flutter", "kmp"]) {
     assert.match(f.read(`templates/${adapter}/specproof.config.yaml`), /@pound79\/specproof-traceability@0\.3\.0/);
     assert.match(f.read(`templates/${adapter}/github-workflows/specproof-drift-check.yml`), /@pound79\/specproof-traceability@0\.3\.0/);
   }

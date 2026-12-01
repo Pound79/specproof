@@ -1,0 +1,21 @@
+version: 1
+links:
+  - id: counter
+    label: カウンター
+    spec:
+      - path: kmp-e2e/docs/counter.md
+        heading: カウンター
+        headingLevel: 1
+        hash: da9d6b0d10a490c6c5ba7adeff2e5631859dcbfa607fc069249c4453055c24c2
+    impl:
+      - path: kmp-e2e/shared/src/commonMain/kotlin/example/counter/shared/Counter.kt
+        hash: bc6a1368ccf6c07cda06c7adae64de4ee570f0b036367d18499a8e4f9f75cae9
+      - path: kmp-e2e/androidApp/src/main/kotlin/example/counter/CounterActivity.kt
+        hash: f2d18508a6400ba78cbf27eb8e3e5e795b8efacd2e2b531fd2e52f37e6aeaebc
+      - path: kmp-e2e/androidApp/src/main/res/layout/counter.xml
+        hash: 9216ddc9678b27107b98a56510cae09d5e2014b347ed83c4529d585df650b63d
+      - path: kmp-e2e/androidApp/src/main/res/values/strings.xml
+        hash: 8d164f28de6200e195abf4d8fa89e26aade5b172ff30ec9f9c255ebbb894eb89
+    features:
+      - path: kmp-e2e/androidApp/src/androidTest/assets/features/counter.feature
+        hash: 58a1b32a39e0d47e3ffa1838d11267a49e1802fe7fa1ca7edcfeb3725921c16f
