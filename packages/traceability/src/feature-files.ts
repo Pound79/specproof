@@ -24,6 +24,7 @@ const isWithin = (parent: string, candidate: string): boolean => {
 export const findFeatureFiles = async (
   repoRoot: string,
   featuresDir: string,
+  includeFileAliases = false,
 ): Promise<string[]> => {
   const directory = resolveWithinRoot(repoRoot, featuresDir);
   const base = await realpath(directory);
@@ -35,7 +36,7 @@ export const findFeatureFiles = async (
 
   const addFile = async (full: string): Promise<void> => {
     const physical = await realpath(full);
-    if (seenFiles.has(physical)) return;
+    if (!includeFileAliases && seenFiles.has(physical)) return;
     seenFiles.add(physical);
     files.push(toRelative(full));
   };

@@ -3,6 +3,7 @@ import { printable } from "./display-text.js";
 import { printErrorText } from "./output.js";
 
 type ValueOptionKey =
+  | "ciTargets"
   | "manifest"
   | "root"
   | "pagesDir"
@@ -12,6 +13,7 @@ type ValueOptionKey =
   | "recordSpecSource";
 
 const VALUE_OPTIONS: Record<string, ValueOptionKey> = {
+  "--ci-targets": "ciTargets",
   "--manifest": "manifest",
   "--root": "root",
   "--pages-dir": "pagesDir",
@@ -24,6 +26,7 @@ const BOOLEAN_OPTIONS = [
   "--strict",
   "--json",
   "--github-annotations",
+  "--github-summary",
   "--dry-run",
   "--since-bless",
   "--spec-sources",
@@ -52,12 +55,13 @@ const COMMAND_OPTIONS: Record<TraceabilityCommand, readonly string[]> = {
     "--allow-head-mismatch",
   ],
   list: ["--manifest", "--root", "--pages-dir", "--candidate-suffix", "--json"],
-  stats: ["--manifest", "--root", "--strict", "--json"],
+  stats: ["--manifest", "--root", "--strict", "--json", "--ci-targets", "--github-summary"],
 };
 
 export interface ParsedCliArgs {
   /** 検証済みの真偽値フラグ。 */
   flags: Set<string>;
+  ciTargets?: string;
   manifest?: string;
   root?: string;
   pagesDir?: string;

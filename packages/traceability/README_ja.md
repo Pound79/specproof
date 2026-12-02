@@ -256,7 +256,7 @@ import {
 | specproof-check | --root, --manifest, --strict, --json, --github-annotations, --since-bless, --spec-sources, --include-tests |
 | specproof-update | --root, --manifest, --link-id, --spec-ref, --dry-run, --record-spec-source, --allow-head-mismatch |
 | specproof-list | --root, --manifest, --pages-dir, --candidate-suffix, --json |
-| specproof-stats | --root, --manifest, --strict, --json |
+| specproof-stats | --root, --manifest, --strict, --json, --ci-targets, --github-summary |
 
 `specproof-update --link-id <id>` はそのリンクだけを bless する。`--link-id` は重ねて指定でき
 （`--link-id a --link-id b`）、指定したリンクをまとめて bless する。同じ id は 1 つとして扱う。manifest に無い
@@ -360,3 +360,31 @@ git に渡す制限は [security-model](https://github.com/Pound79/specproof/blo
 `?` はワイルドカードではなく文字として扱う。
 `specproof-update` は変更ゼロなら保存せず、変更した hash だけを原子的に保存する。
 コメント・書式を保持し、検出した同時編集や安全に更新できない YAML alias はエラーにする。
+
+## 正式CIの登録対象と照合する
+
+`specproof-stats --ci-targets ci/targets.json` は、採択済みで機械検証するシナリオと、リポジトリに置いたCIの宣言を静的に照合する。オプションを省略すると従来の集計とJSONを返す。
+
+```json
+{
+  "schemaVersion": 1,
+  "features": ["cart.feature"],
+  "partitions": {
+    "browser": { "tags": { "@checkout": 3 } }
+  }
+}
+```
+
+featureは探索範囲で一意なファイル名を指定する。各区分に任意のGherkinタグと正の期待ケース数を宣言する。ランナー用のエントリーポイントなど区分内の追加フィールドは参照も実行もしない。宣言はリポジトリ相対のUTF-8 JSON、上限1 MiBで、重複キーは禁止。展開後の各ケースを一つの区分の一つのタグへ対応づける。Feature・Ruleのタグを継承し、Examplesのタグはそのブロックの各行だけに適用する。草案・有人・対象外を除き、採択済みの実装待ちも照合する。
+
+`--json` の `ciTargets` には一致の真偽 `matches`、対象全体・一意に登録済み・未登録の数（`totalCases`・`registeredCases`・`unregisteredCases`）、未登録の場所・タグ、宣言外・欠落feature、件数の不一致、タグの二重登録、割当の重なるケースを返す。仕様にない宣言タグの実数は0。既存の `done` は従来の静的分類を保つ。通常は登録差を表示し、`--strict` は差分または既存のstrict条件で終了1、不正な入力は終了2になる。実際のテスト結果はランナーで確認する。
+
+PRのChecks画面に出すには、対応する版を固定してインストールし、CLIをPATHに用意したテンプレートの**読み取り専用の検査ジョブ**に次のstepを加える。サマリーではリポジトリ由来の文字をHTMLエスケープし、長い一覧を省略する。JSONには全件を保持する。登録差を検査失敗にする場合は `--strict` を付ける。
+
+```yaml
+- name: Show CI target registration
+  shell: bash
+  run: |
+    specproof-stats --root "$GITHUB_WORKSPACE" --ci-targets ci/targets.json \
+      --github-summary >> "$GITHUB_STEP_SUMMARY"
+```

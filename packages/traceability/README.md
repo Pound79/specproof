@@ -364,7 +364,7 @@ methodology, config schema, and the adapter contract.
 | specproof-check | --root, --manifest, --strict, --json, --github-annotations, --since-bless, --spec-sources, --include-tests |
 | specproof-update | --root, --manifest, --link-id, --spec-ref, --dry-run, --record-spec-source, --allow-head-mismatch |
 | specproof-list | --root, --manifest, --pages-dir, --candidate-suffix, --json |
-| specproof-stats | --root, --manifest, --strict, --json |
+| specproof-stats | --root, --manifest, --strict, --json, --ci-targets, --github-summary |
 
 ### Selecting references to bless
 
@@ -400,3 +400,31 @@ When history is available, JSON adds `sinceBless: { commits: [{ commit, subject,
 Unknown arguments, wrong-command flags and missing values fail. Errors produce one stderr line, `<command> failed: <message>`, and exit 2. Newlines and controls become question marks. A YAML syntax error contains the line and column without quoting source content. `SPECPROOF_DEBUG=1` also prints unfiltered diagnostics and stack traces; leave it unset in public CI. Text and JSON logs guard against GitHub Actions workflow command interpretation: leading `::` becomes `?:` in text and `##[` becomes `#?[` (escaped in JSON without changing its decoded value). Only explicit `--github-annotations` produces intentional workflow commands.
 
 `layout.implGlobs` accepts literal files, leading `./` and wildcard `*` or `**`. A question mark is literal. CLI diagnostics are in English.
+
+## Compare CI target registration
+
+With `specproof-stats --ci-targets ci/targets.json`, compare the checked-in CI declaration with machine-verifiable, adopted scenarios. This reads project data only. The normal census and its JSON fields remain available without the option.
+
+```json
+{
+  "schemaVersion": 1,
+  "features": ["cart.feature"],
+  "partitions": {
+    "browser": { "tags": { "@checkout": 3 } }
+  }
+}
+```
+
+Declare feature basenames (unique in the scanned tree) and positive expected case counts per Gherkin tag. The runner may use additional partition fields such as its entry point. The CLI never executes them. Read the declaration from a repository-relative UTF-8 JSON file up to 1 MiB; duplicate JSON keys are invalid. Tags can have any project-specific name. Each expanded case must match exactly one selector in one partition. Feature and Rule inheritance and each Examples block's own tags apply. Draft, human and out-of-scope scenarios are excluded; adopted pending scenarios participate.
+
+With `--json`, `ciTargets` reports `matches`, the total, uniquely registered and unregistered case counts (`totalCases`, `registeredCases`, `unregisteredCases`), unregistered scenario locations and tags, unlisted or missing features, selector count mismatches, duplicate assignments and overlapping cases. An absent selector has actual count zero. `done` retains its original static meaning. A difference is informational by default; `--strict` exits 1 for registration differences or existing strict failures. An invalid declaration exits 2. A matching declaration does not show that any test ran.
+
+To show the comparison on a pull request's Checks page, install a pinned CLI build supporting the option and add this step to the template’s **read-only check job**, with that executable on PATH. The summary HTML-escapes repository strings and bounds long output. The JSON report retains all entries. Add `--strict` to enforce the comparison.
+
+```yaml
+- name: Show CI target registration
+  shell: bash
+  run: |
+    specproof-stats --root "$GITHUB_WORKSPACE" --ci-targets ci/targets.json \
+      --github-summary >> "$GITHUB_STEP_SUMMARY"
+```
