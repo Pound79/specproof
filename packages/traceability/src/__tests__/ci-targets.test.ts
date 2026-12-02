@@ -4,6 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import {
+  compareCiTargets,
+  formatCiSummary,
+  formatCiTargets,
+  readCiTargets,
+} from "../ci-targets.js";
+import { parseFeatureScenarios } from "../feature-scan.js";
 
 const cli = fileURLToPath(new URL("../../dist/cli-stats.js", import.meta.url));
 let root: string;
@@ -222,4 +229,55 @@ test("同じfeatureが別名で先に見つかっても宣言した名前で一�
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout).ciTargets).toMatchObject({ matches: true, totalCases: 1 });
   }
+});
+
+test("同じ宣言で再集計しても各例は一度だけ数え、差分の理由をすべて表示する", async () => {
+  const domain = "features/a.feature";
+  const scenarios = parseFeatureScenarios(
+    domain,
+    `Feature: Assignments
+ @ready
+ Scenario: once
+  Given a value
+ @both
+ Scenario: overlap
+  Given a value
+ @unknown
+ Scenario: missing
+  Given a value
+ @human
+ Scenario: manual
+  Given a value
+`,
+    { collectCaseGroups: true },
+  );
+  plan(["a.feature", "gone.feature"], {
+    web: { tags: { "@ready": 2, "@both": 1 } },
+    mobile: { tags: { "@both": 1 } },
+  });
+  const declaration = await readCiTargets(root, "targets.json");
+  const compare = () => compareCiTargets([{ domain, scenarios }], declaration, ["absent"]);
+  const first = compare();
+  expect(formatCiTargets(first).split("\n")).toEqual([
+    "CI target registration (static): 1/3 cases uniquely assigned; 1 unregistered.",
+    "  Unregistered: features/a.feature:9 @unknown (1 cases)",
+    "  Overlap: features/a.feature:6 @both (1 cases)",
+    "  Missing specification input: absent",
+    "  Missing declared feature: gone.feature",
+    "  Count mismatch: web @ready declared 2, found 1",
+    "  Duplicate selector: @both in web, mobile",
+  ]);
+  expect(compare()).toEqual(first);
+});
+
+test("長いPRサマリーを表示範囲に収めても完全な差分は集計結果に残す", async () => {
+  plan([], {});
+  const declaration = await readCiTargets(root, "targets.json");
+  const missing = ["<".repeat(600), ...Array.from({ length: 160 }, (_, i) => `input-${i}`)];
+  const report = compareCiTargets([], declaration, missing);
+  expect(report.missingInputs).toEqual(missing);
+  const summary = formatCiSummary(report);
+  expect(summary).toContain("&lt;…\n");
+  expect(summary).toContain("input-147\nMore entries in --json.</pre>");
+  expect(summary).not.toContain("input-148");
 });
