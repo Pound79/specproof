@@ -160,6 +160,20 @@ test("改行した .apply(false) を伴う KMP 宣言を未適用として扱う
     assert.deepEqual(candidates(root), []);
   }));
 
+// Kotlin のブロックコメントは入れ子になり、Groovy は最初の */ で閉じる。
+for (const [file, script, expected] of [
+  ["build.gradle.kts", '/* a /* b */ plugins { kotlin("multiplatform") } */', []],
+  ["build.gradle.kts", '/* a /* b */ c */\nplugins { kotlin("multiplatform") }', ["kmp"]],
+  ["build.gradle.kts", '/* a /* b */\nplugins { kotlin("multiplatform") }', []],
+  ["build.gradle", "/* a /* b */\nplugins { id 'org.jetbrains.kotlin.multiplatform' }", ["kmp"]],
+] as const) {
+  test(`入れ子のブロックコメントを言語の規則で読む (${file}: ${JSON.stringify(script)})`, () =>
+    fixture((root) => {
+      write(root, file, script);
+      assert.deepEqual(candidates(root), expected);
+    }));
+}
+
 for (const [file, declaration, quotes] of [
   ["build.gradle.kts", "val sample", '"""'],
   ["shared/build.gradle", "def sample", "'''"],

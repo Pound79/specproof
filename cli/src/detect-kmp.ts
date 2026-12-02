@@ -40,10 +40,28 @@ const readKmpAliases = (root: string, limit: number): Set<string> => {
   return aliases;
 };
 
+// Kotlin のブロックコメントは入れ子になり、Groovy は最初の */ で閉じる。閉じた直後の位置を返す。
+const blockCommentEnd = (script: string, start: number, nested: boolean): number => {
+  let depth = 1;
+  let cursor = start;
+  while (cursor < script.length) {
+    if (script.startsWith("*/", cursor)) {
+      cursor += 2;
+      if (--depth === 0) return cursor;
+    } else if (nested && script.startsWith("/*", cursor)) {
+      cursor += 2;
+      depth++;
+    } else {
+      cursor++;
+    }
+  }
+  return script.length;
+};
+
 // コメントと文字列を一度だけ読み、プラグイン名の文字列だけを残す。
 // バージョン補間の波括弧や、文字列中の plugins ブロックが構文に見えないようにする。
-const gradleCode = (script: string): string => {
-  const lexeme = /\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|"""|'''|["']/g;
+const gradleCode = (script: string, nestedComments: boolean): string => {
+  const lexeme = /\/\/[^\r\n]*|\/\*|"""|'''|["']/g;
   const code: string[] = [];
   let cursor = 0;
   for (let token = lexeme.exec(script); token; token = lexeme.exec(script)) {
@@ -51,7 +69,9 @@ const gradleCode = (script: string): string => {
     const delimiter = token[0];
     cursor = lexeme.lastIndex;
     if (delimiter.startsWith("/")) {
+      if (delimiter === "/*") cursor = blockCommentEnd(script, cursor, nestedComments);
       code.push(" ");
+      lexeme.lastIndex = cursor;
       continue;
     }
     if (delimiter.length === 3) {
@@ -97,8 +117,12 @@ function* pluginStatements(body: string): Generator<string> {
 }
 
 // settings は実行せず、plugins ブロック内に適用される宣言だけを手掛かりにする。
-const usesKmpPlugin = (script: string, aliases: () => Set<string>): boolean => {
-  const source = gradleCode(script);
+const usesKmpPlugin = (
+  script: string,
+  kotlinScript: boolean,
+  aliases: () => Set<string>,
+): boolean => {
+  const source = gradleCode(script, kotlinScript);
   const direct =
     /^(?:kotlin\s*\(\s*"multiplatform"\s*\)|id\s*(?:\(\s*)?"org\.jetbrains\.kotlin\.multiplatform")/;
   for (const block of source.matchAll(/^[ \t]*plugins\s*\{([^{}]*)\}/gm)) {
@@ -125,7 +149,10 @@ export const findKmpBuild = (root: string, limit: number): string | undefined =>
         const file = path.join(moduleDir, name);
         const script = readOptional(file, limit);
         if (!script) continue;
-        if (usesKmpPlugin(script, () => (aliases ??= readKmpAliases(project, limit)))) {
+        const kotlinScript = name.endsWith(".kts");
+        if (
+          usesKmpPlugin(script, kotlinScript, () => (aliases ??= readKmpAliases(project, limit)))
+        ) {
           return path.relative(root, file).split(path.sep).join("/");
         }
       }
