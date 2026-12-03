@@ -151,7 +151,7 @@ npx -y @pound79/specproof init --adapter {{adapter}} --dir {{dir}}
 
 **調整しないもの**:
 - `tags`, `commands`, `fixtures` — 生成したサンプルを使う場合はテンプレートの値を使う。
-- Gherkin 生成スタイル — `idiomGuide` で制御（テンプレート既定の system.md）。
+- Gherkin 生成スタイル — `idiomGuide` で制御（テンプレート既定は E2E パッケージの README）。
 
 ## 5. 次の手順の案内（実行はしない）
 

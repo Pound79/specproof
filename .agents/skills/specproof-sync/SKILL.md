@@ -48,12 +48,12 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 
 ## 0. 設定の解決（最初に必ず実行）
 
-リポルートにある `specproof.config.yaml` を読み込み、このドキュメント内の
-`{{config:...}}` トークンをすべて実値へ解決してから以降のステップを実行すること。
+リポルートにある `specproof.config.yaml`（または `specproof.config.yml`）を読み込み、適用する adapter・手順に必要な
+`{{config:...}}` トークンを実値へ解決してから以降のステップを実行すること。
 
 - マニフェストパス、コマンド、タグ、レイアウト、プロジェクト設定はすべてこのファイルから取得する。
 - `{{config:commands.traceabilityCheck}}` および traceability CLI が参照するのも同じファイルである。
-- `specproof.config.yaml` がリポルートに存在しない場合は**停止**し、ユーザーに
+- どちらもリポルートに存在しない場合は**停止**し、ユーザーに
   `specproof init --adapter <framework>` を実行するよう案内する。
 - 生成ガイド（prompts/system.md）は、このスキルと同じディレクトリに配置された
   `prompts/system.md` を参照する。ただし `{{config:layout.idiomGuide}}` が設定されている場合は
@@ -176,9 +176,9 @@ feature / steps / page objects / manifest を変更しない。
      （JSON では `blessedCommit` が `null` で `blessedCommitUnidentified` が付く）。そのときは推測で起点を選ばず、
      仕様のファイルの履歴を手で見て bless の後の変更を確かめ、確かめ切れなければ人に返す。
      impl の drift は、Step 2 で取った `sinceBless.commits` をコミットごとに見る。
-     それ以外の補助として `git diff origin/main...HEAD -- <path>`
-     または直近の変更コミット。ただし main 上の未コミット変更のみ・ベース
-     ブランチが main でない等では diff が空になり得るため、空でも現在内容を分析対象として扱う。
+     それ以外の補助として `git diff origin/<既定ブランチ>...HEAD -- <path>`
+     または直近の変更コミット。ただし既定ブランチ上の未コミット変更のみ・ベース
+     ブランチが既定ブランチでない等では diff が空になり得るため、空でも現在内容を分析対象として扱う。
      なお、feature の期待値の権威は spec のみとする
 2. 現在の `.feature` ファイルと、それを参照する `{{config:layout.stepsDir}}/*{{config:layout.stepFileSuffix}}` を読む。
 3. `prompts/system.md`（`{{config:layout.idiomGuide}}` が設定されている場合はそのパス）の
@@ -284,7 +284,7 @@ path と見出しは manifest 由来なので、path が `^[A-Za-z0-9._/-]+$` �
 （C0・C1・DEL）・U+2028/U+2029・BOM・双方向の制御文字を含まないときだけ、単一引用符で囲んで流す。当たらなければ
 流さずに人に示す。
 
-1. ブランチ作成: `{{config:git.branchPrefix}}<YYYY-MM-DD>` (main から。既に作業ブランチ上ならそのまま)
+1. ブランチ作成: `{{config:git.branchPrefix}}<YYYY-MM-DD>` (`origin/<既定ブランチ>` から。既に作業ブランチ上ならそのまま)
 2. conventional commit: `feat({{config:git.commitScope}}): sync BDD features with spec/impl drift (<link-ids>)`
 3. PR作成前にGitHub操作の可否を確認する。GitHub connector/MCPが利用できる場合はそれを優先し、CLIを使う場合は `command -v gh` と `gh auth status` を読み取り専用で確認する。
    - `gh` が `~/.config/gh` やOS Keychainなどのsandbox権限で失敗した場合、`gh auth login` / `gh auth refresh` を自動実行しない。pushまで成功していればブランチURLを提示し、PR作成はユーザーに案内して停止する。

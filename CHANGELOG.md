@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `specproof init --adapter kmp` scaffolds a shared Kotlin module, an Android app, a Japanese
   feature and a Cucumber Android device test. The adapter guide also covers registering an existing app.
 
+### Fixed
+
+- skill の手順の食い違いを直した。設定の解決は `specproof.config.yml` も探し、`specproof-sync` は
+  手順に必要な設定だけを解決して、差分とブランチの基点に既定ブランチを使う（`main` に固定しない）。
+- Fixed inconsistent skill instructions. Config resolution also looks for `specproof.config.yml`.
+  `specproof-sync` resolves only the settings its steps need, and uses the default branch (no longer
+  a fixed `main`) for its diff and branch base.
+
 ## [0.10.0] - 2026-11-26
 
 ### Added

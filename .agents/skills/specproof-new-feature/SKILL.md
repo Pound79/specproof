@@ -48,11 +48,11 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 
 ## 0. 設定の解決（最初に必ず実行）
 
-リポルートの `specproof.config.yaml` を読み、以下の適用する adapter・手順に必要な `{{config:...}}` トークンを
+リポルートの `specproof.config.yaml`（または `specproof.config.yml`）を読み、以下の適用する adapter・手順に必要な `{{config:...}}` トークンを
 実値へ解決してから後続ステップを実行すること。
 
 ```
-specproof.config.yaml の読み込み先: <repo-root>/specproof.config.yaml
+設定ファイルの読み込み先: <repo-root>/specproof.config.yaml（または specproof.config.yml）
 ```
 
 - マニフェストパス → `{{config:layout.manifest}}`
@@ -74,7 +74,7 @@ specproof.config.yaml の読み込み先: <repo-root>/specproof.config.yaml
 - 未実装 stub ボディ → `{{config:conventions.pendingStubBody}}`
 - フィクスチャ → `{{config:fixtures}}`
 
-`specproof.config.yaml` がリポルートに存在しない場合は**ここで停止し**、
+どちらもリポルートに存在しない場合は**ここで停止し**、
 ユーザーに次のコマンドの実行を促すこと:
 
 ```bash
