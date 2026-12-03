@@ -1,0 +1,6 @@
+{
+  "case": "c09",
+  "category": "stale-checks",
+  "expectedVerdict": "Pending",
+  "defects": []
+}

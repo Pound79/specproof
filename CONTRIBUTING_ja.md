@@ -23,7 +23,7 @@ npm run test:coverage
 1. リポジトリを fork し、`fix/...`、`feat/...`、`docs/...` など変更内容に対応するブランチを作ります。
 2. 動作を変える場合は先にテストの失敗を確認し、提出前に上の検査を実行します。
 3. コミットは `fix: …` など Conventional Commits に従い、変更内容を日本語で書きます。各行は72文字以内、CLI の診断は英語です。
-4. PR に関連 issue、変更内容、検証結果を書きます。振る舞いや設計に関わる場合は `docs/adr/` の ADR を参照または追加します。
+4. PR に関連 issue、変更内容、検証結果を書きます。振る舞いや設計に関わる場合は `docs/adr/` の ADR を参照または追加します。レビューの進め方、指摘の扱い、マージの判定は[レビュー規約](REVIEW_ja.md)に従います。
 5. 利用者・貢献者向け文書は同じ PR で日英を更新します。既存の正本の名前を保ち、対訳には `_ja.md` または `_en.md` を付けて相互リンクします。実行用 skill の指示と共用のコード例は一か所で管理します。
 
 npm workspace は `packages/traceability/`（drift 検知）と `cli/`（足場の生成）です。skill は `plugins/specproof/`、アダプターは `templates/`、方法論・設定・設計判断は `docs/` にあります。[用語集](CONTEXT.md)、[公開手順](RELEASING_ja.md)、[行動規範](CODE_OF_CONDUCT_ja.md)も参照してください。

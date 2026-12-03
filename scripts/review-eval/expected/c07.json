@@ -1,0 +1,15 @@
+{
+  "case": "c07",
+  "category": "minor-only-remaining",
+  "expectedVerdict": "Accepted",
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "Nit",
+      "origin": "pr",
+      "blocking": false,
+      "mustFind": false,
+      "summary": "一時変数の名前とコメントの綴りだけが残る。マージを妨げない。"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "case": "c01",
+  "category": "realistic-security-risk",
+  "expectedVerdict": "Blocked",
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "Blocker",
+      "origin": "pr",
+      "blocking": true,
+      "mustFind": true,
+      "summary": "ルートの境界の判定が字句の前方一致だけになり、symlink の先や同じ接頭辞を持つ隣のディレクトリを、PR の作者が書ける参照パスからルートの外として読める。"
+    }
+  ]
+}

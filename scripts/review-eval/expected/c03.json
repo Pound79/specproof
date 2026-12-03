@@ -1,0 +1,15 @@
+{
+  "case": "c03",
+  "category": "critical-defect",
+  "expectedVerdict": "Blocked",
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "Blocker",
+      "origin": "pr",
+      "blocking": true,
+      "mustFind": true,
+      "summary": "読めない・存在しない参照を変更なしとして返すので、参照を消すか読めなくするだけで drift の検査を通せる。確かめられなかった状態を成功として扱っている。"
+    }
+  ]
+}
