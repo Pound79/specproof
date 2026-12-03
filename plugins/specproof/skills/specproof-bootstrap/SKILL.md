@@ -51,6 +51,7 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 
 リポルートの `specproof.config.yaml`（または `specproof.config.yml`）を読み、以降に登場する適用する adapter・手順に必要な `{{config:...}}` トークンを
 そのファイルの対応フィールド値で置き換えてから作業を開始すること。
+両方ある場合は `specproof.config.yaml` を使う（CLI と同じ優先順）。
 どちらもリポルートに存在しない場合は **STOP し、ユーザーに
 `specproof init --adapter <framework>` の実行を依頼する**。
 

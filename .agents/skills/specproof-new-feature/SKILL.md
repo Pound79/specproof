@@ -50,6 +50,7 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 
 リポルートの `specproof.config.yaml`（または `specproof.config.yml`）を読み、以下の適用する adapter・手順に必要な `{{config:...}}` トークンを
 実値へ解決してから後続ステップを実行すること。
+両方ある場合は `specproof.config.yaml` を使う（CLI と同じ優先順）。
 
 ```
 設定ファイルの読み込み先: <repo-root>/specproof.config.yaml（または specproof.config.yml）

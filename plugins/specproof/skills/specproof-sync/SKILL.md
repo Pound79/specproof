@@ -50,6 +50,7 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 
 リポルートにある `specproof.config.yaml`（または `specproof.config.yml`）を読み込み、適用する adapter・手順に必要な
 `{{config:...}}` トークンを実値へ解決してから以降のステップを実行すること。
+両方ある場合は `specproof.config.yaml` を使う（CLI と同じ優先順）。
 
 - マニフェストパス、コマンド、タグ、レイアウト、プロジェクト設定はすべてこのファイルから取得する。
 - `{{config:commands.traceabilityCheck}}` および traceability CLI が参照するのも同じファイルである。
