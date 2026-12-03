@@ -11,6 +11,7 @@ import {
   readCiTargets,
 } from "../ci-targets.js";
 import { parseFeatureScenarios } from "../feature-scan.js";
+import { buildStats } from "../stats.js";
 
 const cli = fileURLToPath(new URL("../../dist/cli-stats.js", import.meta.url));
 let root: string;
@@ -267,6 +268,22 @@ test("同じ名前のリンクが同じ実体を指すだけなら一度だけ�
   expect(JSON.parse(result.stdout).ciTargets).toMatchObject({ matches: true, totalCases: 1 });
 });
 
+test("PRのサマリーに登録の一致とは別に静的doneの判定と理由を示す", () => {
+  feature(
+    "a.feature",
+    "Feature: Pending\n @red-contract @new\n Scenario: waiting\n  Given a value\n",
+  );
+  plan(["a.feature"], { group: { tags: { "@new": 1 } } });
+  const failing = run("--github-summary", "--strict");
+  expect(failing.status).toBe(1);
+  expect(failing.stdout).toContain("Registration check: PASS\nStatic done check: FAIL\n");
+  expect(failing.stdout).toContain("@red-contract remaining: 1");
+  feature("a.feature", "Feature: Ready\n @new\n Scenario: ready\n  Given a value\n");
+  const passing = run("--github-summary", "--strict");
+  expect(passing.status).toBe(0);
+  expect(passing.stdout).toContain("Registration check: PASS\nStatic done check: PASS\n");
+});
+
 test("同じ宣言で再集計しても各例は一度だけ数え、差分の理由をすべて表示する", async () => {
   const domain = "features/a.feature";
   const scenarios = parseFeatureScenarios(
@@ -312,7 +329,8 @@ test("長いPRサマリーを表示範囲に収めても完全な差分は集計
   const missing = ["<".repeat(600), ...Array.from({ length: 160 }, (_, i) => `input-${i}`)];
   const report = compareCiTargets([], declaration, missing);
   expect(report.missingInputs).toEqual(missing);
-  const summary = formatCiSummary(report);
+  const summary = formatCiSummary(report, buildStats([]));
+  expect(summary).toContain("<pre>Registration check: FAIL\nStatic done check: PASS\n");
   expect(summary).toContain("&lt;…\n");
   expect(summary).toContain("input-147\nMore entries in --json.</pre>");
   expect(summary).not.toContain("input-148");

@@ -419,7 +419,7 @@ Declare feature basenames (unique among the scanned and manifest-registered feat
 
 With `--json`, `ciTargets` reports `matches`, the total, uniquely registered and unregistered case counts (`totalCases`, `registeredCases`, `unregisteredCases`), unregistered scenario locations and tags, unlisted or missing features, selector count mismatches, duplicate assignments and overlapping cases. An absent selector has actual count zero. `done` retains its original static meaning. A difference is informational by default; `--strict` exits 1 for registration differences or existing strict failures. An invalid declaration exits 2. A matching declaration does not show that any test ran.
 
-To show the comparison on a pull request's Checks page, install a pinned CLI build supporting the option and add this step to the template’s **read-only check job**, with that executable on PATH. The summary HTML-escapes repository strings and bounds long output. The JSON report retains all entries. Add `--strict` to enforce the comparison.
+To show the comparison on a pull request's Checks page, install a pinned CLI build supporting the option and add this step to the template’s **read-only check job**, with that executable on PATH. The summary starts with the registration check and the static done check, with the reasons, because `--strict` fails on either. It HTML-escapes repository strings and bounds long output. The JSON report retains all entries. Add `--strict` to enforce the comparison.
 
 ```yaml
 - name: Show CI target registration

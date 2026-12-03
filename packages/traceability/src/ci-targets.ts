@@ -4,7 +4,7 @@ import { readRegularFile } from "./bounded-read.js";
 import { printable } from "./display-text.js";
 import { featureIdentity } from "./feature-identity.js";
 import { resolveWithinRoot } from "./resolve.js";
-import type { FeatureScenarios } from "./stats.js";
+import { formatStaticDone, type FeatureScenarios, type StatsReport } from "./stats.js";
 
 interface Target {
   partition: string;
@@ -222,8 +222,21 @@ export function formatCiTargets(report: ReturnType<typeof compareCiTargets>): st
     .join("\n");
 }
 
-/** PR由来の値をHTML・Markdownとして解釈させず、Actionsの1MiB制限に余裕を持たせる。 */
-export function formatCiSummary(report: ReturnType<typeof compareCiTargets>): string {
+/**
+ * PR由来の値をHTML・Markdownとして解釈させず、Actionsの1MiB制限に余裕を持たせる。
+ * --strict の終了コードは登録差と静的 done の両方で決まるため、両方の判定を一覧の打ち切りより前に示す。
+ */
+export function formatCiSummary(
+  report: ReturnType<typeof compareCiTargets>,
+  stats: StatsReport,
+): string {
+  const verdict = (pass: boolean) => (pass ? "PASS" : "FAIL");
+  const header = [
+    `Registration check: ${verdict(report.matches)}`,
+    `Static done check: ${verdict(stats.done)}`,
+    ...formatStaticDone(stats),
+    "",
+  ];
   const rows = formatCiTargets(report).split("\n");
   const escape = (line: string) =>
     line.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -231,5 +244,9 @@ export function formatCiSummary(report: ReturnType<typeof compareCiTargets>): st
     .slice(0, 150)
     .map((row) => escape(row.length <= 512 ? row : row.slice(0, 511) + "…"));
   if (visible.length < rows.length) visible.push("More entries in --json.");
-  return "### CI target registration\n\n<pre>" + visible.join("\n") + "</pre>";
+  return (
+    "### CI target registration\n\n<pre>" +
+    [...header.map(escape), ...visible].join("\n") +
+    "</pre>"
+  );
 }

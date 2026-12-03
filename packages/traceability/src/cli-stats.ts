@@ -148,7 +148,7 @@ const main = async (): Promise<void> => {
   if (flags.has("--json")) {
     printJson({ ...report, missingFeatures, missingFeaturesDir });
   } else if (ciTargets && flags.has("--github-summary")) {
-    printText(formatCiSummary(ciTargets));
+    printText(formatCiSummary(ciTargets, report));
   } else {
     printText(formatStats(report));
     if (ciTargets) printText(formatCiTargets(ciTargets));
