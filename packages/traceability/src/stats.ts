@@ -118,10 +118,8 @@ export const buildStats = (features: FeatureScenarios[]): StatsReport => {
   };
 };
 
-export const formatStats = (report: StatsReport): string => {
-  const row = (stats: DomainStats): string =>
-    `  ${printable(stats.domain)}: ${stats.total} conditions / ${stats.cases} cases; phase: draft ${stats.phase.draft} / pending ${stats.phase.pending} / complete ${stats.phase.complete}; verification: machine ${stats.verification.machine} / human ${stats.verification.human}; out-of-scope ${stats.outOfScope}`;
-
+/** 静的 done の判定理由。テキスト出力と PR サマリーで同じ文言を使う。 */
+export const formatStaticDone = (report: StatsReport): string[] => {
   const { totals } = report;
   const pendingLine =
     totals.phase.pending === 0
@@ -137,7 +135,14 @@ export const formatStats = (report: StatsReport): string => {
       : [
           `tags that switch scenarios off (@fixme / @skip / @fail) remaining: ${totals.disallowed} — remove them; use @red-contract, @human or @out-of-scope instead.`,
         ];
+  return [pendingLine, ...disallowedLine];
+};
 
+export const formatStats = (report: StatsReport): string => {
+  const row = (stats: DomainStats): string =>
+    `  ${printable(stats.domain)}: ${stats.total} conditions / ${stats.cases} cases; phase: draft ${stats.phase.draft} / pending ${stats.phase.pending} / complete ${stats.phase.complete}; verification: machine ${stats.verification.machine} / human ${stats.verification.human}; out-of-scope ${stats.outOfScope}`;
+
+  const { totals } = report;
   return [
     "Scenario census (static). GREEN requires running the suite.",
     "",
@@ -145,8 +150,7 @@ export const formatStats = (report: StatsReport): string => {
     "",
     row(totals),
     "",
-    pendingLine,
-    ...disallowedLine,
+    ...formatStaticDone(report),
     ...formatSpecQuestions(report.questions ?? []),
   ].join("\n");
 };

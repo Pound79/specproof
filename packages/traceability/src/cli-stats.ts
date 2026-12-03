@@ -1,4 +1,11 @@
 #!/usr/bin/env node
+import {
+  assertUnambiguousCiFeatures,
+  compareCiTargets,
+  formatCiTargets,
+  formatCiSummary,
+  readCiTargets,
+} from "./ci-targets.js";
 import { findFeatureFiles } from "./feature-files.js";
 import { uniqueFeatureTargets } from "./feature-identity.js";
 import path from "node:path";
@@ -8,7 +15,7 @@ import { readFileOrNull } from "./hash.js";
 import { loadManifest, type TraceabilityManifest } from "./manifest.js";
 import { discoverConfig, type TraceabilityConfig } from "./config.js";
 import { resolveWithinRoot } from "./resolve.js";
-import { parseCliArgs, runCli } from "./cli-args.js";
+import { CliUsageError, parseCliArgs, runCli } from "./cli-args.js";
 import { printErrorText, printJson, printText } from "./output.js";
 import { buildStats, formatStats, type FeatureScenarios } from "./stats.js";
 
@@ -24,11 +31,14 @@ const isNotFound = (error: unknown): boolean => {
   return code === "ENOENT" || code === "ENOTDIR";
 };
 
-const findUnderFeaturesDir = async (config: TraceabilityConfig): Promise<string[] | undefined> => {
+const findUnderFeaturesDir = async (
+  config: TraceabilityConfig,
+  includeFileAliases: boolean,
+): Promise<string[] | undefined> => {
   const featuresDir = config.featuresDir;
   if (!featuresDir) return undefined;
   try {
-    return await findFeatureFiles(config.repoRoot, featuresDir);
+    return await findFeatureFiles(config.repoRoot, featuresDir, includeFileAliases);
   } catch (error) {
     if (!isNotFound(error)) throw error;
     printErrorText(
@@ -60,25 +70,44 @@ const loadRegisteredFeatures = async (
 const collectFeaturePaths = async (
   config: TraceabilityConfig,
   manifestRequired: boolean,
+  targetNames?: ReadonlySet<string>,
 ): Promise<FeatureSources> => {
-  const found = await findUnderFeaturesDir(config);
+  const found = await findUnderFeaturesDir(config, targetNames !== undefined);
   const registered = await loadRegisteredFeatures(config, found !== undefined && !manifestRequired);
   const missingFeaturesDir =
     config.featuresDir && found === undefined ? config.featuresDir : undefined;
+  const paths = [...(found ?? []), ...registered];
+  // 同じファイルに別名があるときは、宣言された名前を重複排除後にも残す。
+  if (targetNames) {
+    assertUnambiguousCiFeatures(config.repoRoot, paths, targetNames);
+    const priority = (name: string) => Number(targetNames.has(path.posix.basename(name)));
+    paths.sort((a, b) => priority(b) - priority(a));
+  }
   return {
-    paths: uniqueFeatureTargets(
-      config.repoRoot,
-      [...(found ?? []), ...registered],
-      (relPath) => relPath,
-    ),
+    paths: uniqueFeatureTargets(config.repoRoot, paths, (relPath) => relPath),
     missingFeaturesDir,
   };
 };
 
 const main = async (): Promise<void> => {
-  const { flags, manifest, root } = parseCliArgs(process.argv.slice(2), "stats");
+  const {
+    flags,
+    manifest,
+    root,
+    ciTargets: targetsPath,
+  } = parseCliArgs(process.argv.slice(2), "stats");
+  if (flags.has("--github-summary") && (!targetsPath || flags.has("--json"))) {
+    throw new CliUsageError(
+      "--github-summary requires --ci-targets and cannot be used with --json",
+    );
+  }
   const config = discoverConfig({ manifest, root });
-  const { paths, missingFeaturesDir } = await collectFeaturePaths(config, manifest !== undefined);
+  const plan = targetsPath ? await readCiTargets(config.repoRoot, targetsPath) : undefined;
+  const { paths, missingFeaturesDir } = await collectFeaturePaths(
+    config,
+    manifest !== undefined,
+    plan?.features,
+  );
   const read = (relPath: string) => readFileOrNull(resolveWithinRoot(config.repoRoot, relPath));
 
   const features: FeatureScenarios[] = [];
@@ -89,6 +118,7 @@ const main = async (): Promise<void> => {
     if (content === null) missingFeatures.push(relPath);
     else {
       const scenarios = parseFeatureScenarios(relPath, content, {
+        collectCaseGroups: targetsPath !== undefined,
         gherkin: config.gherkin,
         language: config.language,
       });
@@ -102,21 +132,32 @@ const main = async (): Promise<void> => {
   }
 
   const stats = buildStats(features);
+  const ciTargets =
+    plan &&
+    compareCiTargets(
+      features,
+      plan,
+      missingFeaturesDir ? [...missingFeatures, missingFeaturesDir] : missingFeatures,
+    );
   const report = {
     ...stats,
+    ...(ciTargets ? { ciTargets } : {}),
     done: stats.done && missingFeatures.length === 0 && missingFeaturesDir === undefined,
   };
 
   if (flags.has("--json")) {
     printJson({ ...report, missingFeatures, missingFeaturesDir });
+  } else if (ciTargets && flags.has("--github-summary")) {
+    printText(formatCiSummary(ciTargets, report));
   } else {
     printText(formatStats(report));
+    if (ciTargets) printText(formatCiTargets(ciTargets));
   }
 
   // Read-only by default. Under --strict, an outstanding @red-contract or a
   // disallowed @fixme / @skip / @fail fails the run so a "done" gate can be wired into CI.
   // 検査対象が欠けた状態は、残件 0 件とは判断できないので同じく失敗させる。
-  if (flags.has("--strict") && !report.done) {
+  if (flags.has("--strict") && (!report.done || (ciTargets && !ciTargets.matches))) {
     process.exitCode = 1;
   }
 };

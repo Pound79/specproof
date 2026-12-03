@@ -22,6 +22,8 @@ export interface ScannedScenario {
   effectiveTags?: string[];
   /** Examples が無ければ1、あれば全データ行数。Dart は Examples 無しの Outline を拒否する。旧API入力では省略可。 */
   caseCount?: number;
+  /** CI対象の静的照合を要求したときのみ、Examplesごとの有効タグと件数を保持する。 */
+  caseGroups?: { tags: string[]; cases: number }[];
   /** 条件全体の状態へ投影できないExamplesタグを検査するための情報。 */
   exampleTags?: string[][];
 }
@@ -104,6 +106,7 @@ const splitTags = (line: string): string[] =>
 export type GherkinFlavor = "js" | "dart";
 
 export interface ParseOptions {
+  collectCaseGroups?: boolean;
   gherkin?: GherkinFlavor;
   /** runner の既定の言語（設定の `language`）。dart の規則で、宣言の無い feature に使う。 */
   language?: string;
@@ -131,14 +134,24 @@ const preambleOf = (lines: readonly string[], index: number) => {
 };
 
 // Flutter の runner と同じ規則で読む（dart-gherkin.ts）。Rule は Dart の gherkin に無い。
-const parseDartScenarios = (content: string, language?: string): ScannedScenario[] => {
-  const feature = parseDartFeature(content, language);
+const parseDartScenarios = (content: string, options: ParseOptions): ScannedScenario[] => {
+  const feature = parseDartFeature(content, options.language);
   if (feature === undefined) return [];
   const lines = content.split(/\r\n|\r|\n/);
   return feature.scenarios.map((scenario) => {
     const preamble = preambleOf(lines, scenario.line - 1);
     const exampleTags = scenario.examples.map(({ tags }) => stateTagsOf(tags));
     return {
+      ...(options.collectCaseGroups
+        ? {
+            caseGroups: (scenario.outline ? scenario.examples : [{ tags: [], cases: 1 }]).map(
+              (example) => ({
+                tags: [...new Set([...feature.tags, ...scenario.assignedTags, ...example.tags])],
+                cases: example.cases,
+              }),
+            ),
+          }
+        : {}),
       line: scenario.line,
       name: scenario.name.trim(),
       tags: preamble.tags,
@@ -160,7 +173,7 @@ const parseDartScenarios = (content: string, language?: string): ScannedScenario
 };
 
 export const parseScenarios = (content: string, options: ParseOptions = {}): ScannedScenario[] => {
-  if (options.gherkin === "dart") return parseDartScenarios(content, options.language);
+  if (options.gherkin === "dart") return parseDartScenarios(content, options);
   const scenarios: ScannedScenario[] = [];
   let pendingTags: string[] = [];
   let pendingStateTags: string[] = [];
@@ -172,6 +185,7 @@ export const parseScenarios = (content: string, options: ParseOptions = {}): Sca
   let featureAllTags: string[] = [];
   let ruleAllTags: string[] = [];
   let current: ScannedScenario | undefined;
+  let scenarioTags: string[] = [];
   let examples = false;
   let tableHeader = false;
   let docstring: string | undefined;
@@ -277,12 +291,14 @@ export const parseScenarios = (content: string, options: ParseOptions = {}): Sca
       if (match) {
         finishCurrent();
         backgroundAllowed = false;
+        scenarioTags = union(featureAllTags, ruleAllTags, pendingAllTags);
         current = {
+          ...(options.collectCaseGroups ? { caseGroups: [{ tags: scenarioTags, cases: 1 }] } : {}),
           line: index + 1,
           name: match[2].trim(),
           tags: pendingTags,
           effectiveStateTags: [...new Set([...featureTags, ...ruleTags, ...pendingStateTags])],
-          effectiveTags: union(featureAllTags, ruleAllTags, pendingAllTags),
+          effectiveTags: scenarioTags,
           hasReasonComment: pendingComment,
           // JS の Gherkin は Examples が無い Outline も 1 ケース生成する。
           // 最初の Examples を読んだ時点で 0 に戻し、データ行を数える。
@@ -293,6 +309,10 @@ export const parseScenarios = (content: string, options: ParseOptions = {}): Sca
         inSteps = true;
       } else if (current && patterns.examples.test(trimmed)) {
         // Scenario というキーワードでも、Examples があれば行ごとに展開される。
+        if (current.caseGroups) {
+          if (!current.exampleTags!.length) current.caseGroups.length = 0;
+          current.caseGroups.push({ tags: union(scenarioTags, pendingAllTags), cases: 0 });
+        }
         current = {
           ...current,
           caseCount: current.exampleTags!.length === 0 ? 0 : current.caseCount,
@@ -305,7 +325,10 @@ export const parseScenarios = (content: string, options: ParseOptions = {}): Sca
         inSteps = false;
       } else if (examples && trimmed.startsWith("|")) {
         if (tableHeader) tableHeader = false;
-        else current = { ...current!, caseCount: (current!.caseCount ?? 0) + 1 };
+        else {
+          if (current?.caseGroups) current.caseGroups[current.caseGroups.length - 1].cases++;
+          current = { ...current!, caseCount: (current!.caseCount ?? 0) + 1 };
+        }
       } else if (examples && tableHeader) {
         // Examples見出しと表の間には説明文を置ける。
       } else {
