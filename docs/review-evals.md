@@ -124,7 +124,9 @@ node scripts/review-eval.mjs metrics <記録の JSON>
 }
 ```
 
-分からない値は `null` と書きます（`mergedAt`・`reverted`・`escapedDefects`・`findings`・`tokens`）。
+分からない値は `null` と書きます（`reverted`・`escapedDefects`・`findings`・`tokens`）。`mergedAt` の
+`null` は「マージしていない」を表し、マージした PR には日付を必ず書きます。`mergedAt` が `null` の
+記録に `reverted` や `escapedDefects` の値があると、エラーで止まります。
 観測期間は、期間内にマージした PR をその後も見て、リバートと不具合を数えるための固定した窓です。
 期間と、リバート・不具合を数え終える日（`asOf`）は、集計の前に決めます。
 

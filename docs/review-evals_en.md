@@ -107,7 +107,7 @@ node scripts/review-eval.mjs metrics <records.json>
 }
 ```
 
-Write `null` for a value you do not know (`mergedAt`, `reverted`, `escapedDefects`, `findings`, `tokens`). The observation window is a fixed period: pull requests merged within it are followed afterwards to count reverts and defects. Decide the window and the date on which counting ends (`asOf`) before you aggregate.
+Write `null` for a value you do not know (`reverted`, `escapedDefects`, `findings`, `tokens`). A `null` in `mergedAt` means the pull request is not merged, so always write the date for a merged one. A record whose `mergedAt` is `null` but that carries a `reverted` or `escapedDefects` value stops with an error. The observation window is a fixed period: pull requests merged within it are followed afterwards to count reverts and defects. Decide the window and the date on which counting ends (`asOf`) before you aggregate.
 
 ## Adding a case
 

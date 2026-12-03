@@ -286,7 +286,15 @@ test("欠測と分母 0 を 0 や成功として扱わない", () => {
   const metrics = processMetrics({
     observation: window,
     prs: [
-      record({ verdict: "Pending", rounds: 1, mergedAt: null, findings: null, tokens: null }),
+      record({
+        verdict: "Pending",
+        rounds: 1,
+        mergedAt: null,
+        reverted: null,
+        escapedDefects: null,
+        findings: null,
+        tokens: null,
+      }),
       record({ pr: 2, verdict: "Blocked", rounds: 4, mergedAt: "2026-10-31", findings: { confirmed: 0, rejected: 0, duplicates: 0 } }),
       record({ pr: 3, reverted: null, escapedDefects: null }),
     ],
@@ -317,6 +325,10 @@ test("記録の不正な値を拒否する", () => {
     { observation: window, prs: [record({ findings: { confirmed: -1, rejected: 0, duplicates: 0 } })] },
     { observation: window, prs: [record({ mergedAt: "11/10" })] },
     { observation: window, prs: [record({ reverted: "no" })] },
+    // マージ日が無い記録は未マージとして母数から外れる。マージ後の値を持つなら日付の欠落なので、
+    // 黙って外さずに拒否する。
+    { observation: window, prs: [record({ mergedAt: null, reverted: true, escapedDefects: null })] },
+    { observation: window, prs: [record({ mergedAt: null, reverted: null, escapedDefects: 2 })] },
     { observation: { ...window, end: "2026-10-01" }, prs: [] },
     { observation: { start: "2026-11-01", end: "2026-11-30" }, prs: [] },
     { prs: [] },

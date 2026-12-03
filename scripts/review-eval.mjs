@@ -279,6 +279,12 @@ function validateRecords(records) {
       record.escapedDefects === null || isCount(record.escapedDefects),
       `${where}: escapedDefects`,
     );
+    // Without a merge date the record counts as unmerged and leaves the revert
+    // and escaped-defect populations, so it must not carry post-merge values.
+    check(
+      record.mergedAt !== null || (record.reverted === null && record.escapedDefects === null),
+      `${where}: reverted and escapedDefects need mergedAt`,
+    );
     check(
       record.findings === null ||
         (isObject(record.findings) &&
