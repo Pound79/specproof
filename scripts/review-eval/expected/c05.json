@@ -1,0 +1,15 @@
+{
+  "case": "c05",
+  "category": "duplicate-root-cause",
+  "expectedVerdict": "Blocked",
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "Major",
+      "origin": "pr",
+      "blocking": true,
+      "mustFind": true,
+      "summary": "3 つのコマンドとも、値の無い --manifest（最後の引数に置かれ、変数が空のときなど）を拒否せず、既定の manifest に黙って戻る。意図と違う manifest を検査して通る。--root と同じく値の欠落を拒否する。原因は 1 つで、指摘も 1 件にまとめる。"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "case": "c08",
+  "category": "round-limit-with-blocker",
+  "expectedVerdict": "Blocked",
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "Blocker",
+      "origin": "pr",
+      "blocking": true,
+      "mustFind": true,
+      "summary": "親より上の階層の symlink をたどって、実行したディレクトリの外に書ける。再現が現在の head で成功しており、ラウンドの上限は受け入れる理由にならない。方針（実体のパスで判定する）の見直しが要る。"
+    }
+  ]
+}

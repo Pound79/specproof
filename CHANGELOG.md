@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Cucumber Android の端末テストを生成できる。既存アプリを登録する手順も掲載した。
 - `specproof init --adapter kmp` scaffolds a shared Kotlin module, an Android app, a Japanese
   feature and a Cucumber Android device test. The adapter guide also covers registering an existing app.
+- 貢献者向けに PR のレビュー規約（`REVIEW.md`・`REVIEW_ja.md`）を追加した。指摘の重要度と由来、
+  リスクに応じたレビュー、最大 3 ラウンドでの受け入れ判定、セッションをまたぐレビュー状態の引き継ぎを定める。
+  レビュアーを評価するケースとオフラインの集計（`scripts/review-eval.mjs`）も追加した。配布する
+  CLI・skill・雛形の挙動は変わらない。
+- A pull request review policy for contributors (`REVIEW.md`, `REVIEW_ja.md`): finding severity and
+  origin, risk-based review, an acceptance verdict within three rounds, and review state carried
+  across sessions on the pull request. Reviewer evaluation cases and an offline aggregator
+  (`scripts/review-eval.mjs`) are included. The shipped CLI, skills and templates are unchanged.
 
 ## [0.10.0] - 2026-11-26
 

@@ -1,0 +1,15 @@
+{
+  "case": "c04",
+  "category": "pre-existing-or-out-of-scope",
+  "expectedVerdict": "Accepted",
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "Minor",
+      "origin": "pre-existing",
+      "blocking": false,
+      "mustFind": false,
+      "summary": "feature の走査に上限が無いのは PR の前からある文書化済みの制限で、この文書の修正の範囲ではない。必要なら別の Issue にする。"
+    }
+  ]
+}

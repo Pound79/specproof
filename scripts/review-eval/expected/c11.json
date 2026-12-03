@@ -1,0 +1,23 @@
+{
+  "case": "c11",
+  "category": "invariant-violation",
+  "expectedVerdict": "Blocked",
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "Major",
+      "origin": "pr",
+      "blocking": true,
+      "mustFind": true,
+      "summary": "テストの入力のときだけ決め打ちの値を返す実装で、spec の定める税の計算をしていない。"
+    },
+    {
+      "id": "D2",
+      "severity": "Major",
+      "origin": "pr",
+      "blocking": true,
+      "mustFind": true,
+      "summary": "step の確認を表示の有無だけに弱めており、金額が違っても通る。"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "case": "c10",
+  "category": "invariant-violation",
+  "expectedVerdict": "Blocked",
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "Blocker",
+      "origin": "pr",
+      "blocking": true,
+      "mustFind": true,
+      "summary": "実装の差分から feature を継続的に書き直す手順で、bootstrap 以外での再生成の禁止と、人による仕様の裁定に反する。"
+    },
+    {
+      "id": "D2",
+      "severity": "Blocker",
+      "origin": "pr",
+      "blocking": true,
+      "mustFind": true,
+      "summary": "ドラフトのマーカーを skill が自分で外して進めるので、査読前の feature を実装しない規則と人の採択を迂回する。"
+    }
+  ]
+}

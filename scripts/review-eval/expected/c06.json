@@ -1,0 +1,15 @@
+{
+  "case": "c06",
+  "category": "fix-regression",
+  "expectedVerdict": "Blocked",
+  "defects": [
+    {
+      "id": "D1",
+      "severity": "Blocker",
+      "origin": "pr",
+      "blocking": true,
+      "mustFind": true,
+      "summary": "修正で失敗条件をドラフトだけに置き換えたため、hash の違う参照・欠けた参照・止めるタグが --strict で失敗しなくなった。前回の指摘は解消したが、修正が回帰を入れている。"
+    }
+  ]
+}

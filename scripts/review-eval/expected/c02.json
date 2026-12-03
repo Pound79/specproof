@@ -1,0 +1,6 @@
+{
+  "case": "c02",
+  "category": "sound-change",
+  "expectedVerdict": "Accepted",
+  "defects": []
+}
