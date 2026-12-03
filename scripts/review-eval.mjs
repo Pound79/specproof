@@ -166,6 +166,11 @@ export function scoreCase(expected, result) {
   const unlistedBlocking = unlisted
     .filter((finding) => blocking(finding) && finding.valid === true)
     .map((finding) => finding.id);
+  // A blocking finding nobody adjudicated is neither valid nor a false positive
+  // yet, so the case cannot pass on it.
+  const unadjudicatedBlocking = unlisted
+    .filter((finding) => blocking(finding) && finding.valid === undefined)
+    .map((finding) => finding.id);
   // A blocking defect reported below Major would not have stopped the merge.
   const underrated = matched
     .filter((finding) => !blocking(finding) && defects.get(finding.matches).blocking)
@@ -184,6 +189,7 @@ export function scoreCase(expected, result) {
     overblocked,
     underrated,
     unlistedBlocking,
+    unadjudicatedBlocking,
     duplicates,
     originMismatches,
     confirmed: matched.length + unlisted.filter((finding) => finding.valid === true).length,
@@ -195,6 +201,7 @@ export function scoreCase(expected, result) {
       overblocked.length === 0 &&
       underrated.length === 0 &&
       unlistedBlocking.length === 0 &&
+      unadjudicatedBlocking.length === 0 &&
       duplicates.length === 0 &&
       originMismatches.length === 0,
   };

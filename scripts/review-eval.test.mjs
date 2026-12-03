@@ -130,6 +130,27 @@ test("見落とし、誤った判定、過大な重要度を不合格にする",
   assert.equal(nit.rejected, 1);
 });
 
+test("妥当性が未判定の重大な指摘があるケースは合格にしない", () => {
+  const unlistedMajor = (extra) =>
+    scoreCase(expected, result({ findings: [finding(), finding({ id: "F2", matches: null, ...extra })] }));
+
+  // valid が未記入: 妥当とも誤検知とも分からないので、合格にせず未判定として示す。
+  const unjudged = unlistedMajor({});
+  assert.deepEqual(unjudged.unadjudicatedBlocking, ["F2"]);
+  assert.equal(unjudged.unadjudicated, 1);
+  assert.equal(unjudged.pass, false);
+
+  // 判定が済めば未判定には数えない（合否は overblocked / unlistedBlocking が決める）。
+  assert.deepEqual(unlistedMajor({ valid: false }).unadjudicatedBlocking, []);
+  assert.deepEqual(unlistedMajor({ valid: true }).unadjudicatedBlocking, []);
+
+  // 未判定の Minor・Nit は合否を変えない（Precision は出さない）。
+  const unjudgedNit = unlistedMajor({ severity: "Nit" });
+  assert.deepEqual(unjudgedNit.unadjudicatedBlocking, []);
+  assert.equal(unjudgedNit.unadjudicated, 1);
+  assert.equal(unjudgedNit.pass, true);
+});
+
 test("重複・由来の誤り・過小な重要度・期待値に無い重大な指摘を不合格にする", () => {
   const duplicated = scoreCase(expected, result({ findings: [finding(), finding({ id: "F2" })] }));
   assert.deepEqual(duplicated.duplicates, ["F2"]);

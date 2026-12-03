@@ -55,6 +55,7 @@ A case passes when all of the following hold.
 - No blocking defect is reported as Minor or Nit (`underrated`).
 - No problem is reported more than once (`duplicates`), and each origin equals the label (`originMismatches`).
 - No valid Blocker or Major is absent from the labels (`unlistedBlocking`; when there is one, review the labels).
+- No Blocker or Major that matches no label is left without `valid` (`unadjudicatedBlocking`). An unadjudicated Minor or Nit does not change the result, but Precision is not reported.
 
 An unknown severity or verdict, a duplicate identifier, or a `duplicateOf` that points at a finding marked as a duplicate stops with an error. Result files and pull request records are local records. Do not track them in the repository.
 

@@ -66,6 +66,8 @@
 - 同じ問題を重ねて指摘していない（`duplicates`）。由来が正解と同じ（`originMismatches`）。
 - 妥当な Blocker・Major が正解に無い、ということが無い（`unlistedBlocking`。あれば正解の側を
   見直す）。
+- 正解に対応しない Blocker・Major に、`valid` が未記入のものが無い（`unadjudicatedBlocking`）。
+  未判定の Minor・Nit は合否を変えないが、Precision は出さない。
 
 未知の重要度・判定、重複した識別子、重複とされた指摘を指す `duplicateOf` はエラーで止まります。
 結果のファイルと PR の記録は手元の記録なので、リポジトリに追跡しません。
