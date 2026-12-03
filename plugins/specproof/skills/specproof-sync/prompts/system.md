@@ -8,9 +8,10 @@ feature ファイルを生成・更新するときは、このガイドに厳密
 
 ## 0. 設定の解決（最初に必ず実行）
 
-このガイドを使う前に、リポルートの `specproof.config.yaml` を読み、以下の手順で設定を解決すること。
+このガイドを使う前に、リポルートの `specproof.config.yaml`（または `specproof.config.yml`）を読み、以下の手順で設定を解決すること。
+両方ある場合は `specproof.config.yaml` を使う（CLI と同じ優先順）。
 
-1. リポルートに `specproof.config.yaml` が存在するか確認する。
+1. リポルートにどちらかが存在するか確認する。
    存在しない場合は **停止** し、ユーザーに次を伝える:
    > `specproof init --adapter <framework>` を実行して設定ファイルを作成してください。
 

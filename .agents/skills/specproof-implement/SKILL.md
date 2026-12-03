@@ -49,12 +49,13 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 
 ## 0. 設定の解決（最初に必ず実行）
 
-リポルートの `specproof.config.yaml` を読み込み、適用する adapter・手順に必要な
+リポルートの `specproof.config.yaml`（または `specproof.config.yml`）を読み込み、適用する adapter・手順に必要な
 `{{config:...}}` トークンを実値へ解決してから以降のステップを実行すること。
+両方ある場合は `specproof.config.yaml` を使う（CLI と同じ優先順）。
 
 - manifest パス、コマンド、タグ、レイアウト、プロジェクト定義はすべてこのファイルから来る。
 - traceability CLI（`{{config:commands.traceabilityCheck}}` など）が参照するパスも同じファイルで定義されている。
-- **`specproof.config.yaml` がリポルートに存在しない場合は即座に停止し**、ユーザーに
+- **どちらもリポルートに存在しない場合は即座に停止し**、ユーザーに
   `specproof init --adapter <framework>` を実行するよう伝えること。
 - **環境プロファイルの解決**: `{{config:environments}}` から `SPECPROOF_ENV`（未設定なら
   `default: true` のエントリ）でアクティブプロファイルを特定する。
@@ -249,8 +250,8 @@ feature のうち**シナリオ**（`機能:`・`シナリオ:` などのキー�
    gaming 観点のレビューを必ず通す。製品を変えずに PASS したシナリオがあれば、その step の本体も
    「feature の期待を確かめずに通る step になっていないか」の観点で渡す（製品の diff が無くても省略しない）。
    失敗の経路や不具合の検知を確かめるシナリオは、「確かめたい経路を通らずに通らないか」「修正を戻したら落ちるか」の
-   観点も渡す（初版は {{config:agents.codeReviewer}} へその観点を明示指示。必要なら
-   専用 agent 化）。CRITICAL/HIGH を修正。
+   観点も渡す（{{config:agents.codeReviewer}} へその観点を明示して指示する）。
+   CRITICAL/HIGH を修正。
    **フォールバック**: `{{config:agents.*}}` が未設定（テンプレ既定）でも**この層を省略しない**。
    レビュー用エージェントが無ければ、同じ反証観点（gaming・セキュリティ）を自分でインラインに実施する。
    ただし自己レビューは独立レビューの代替として強度が劣る（同一コンテキストが自分の diff を

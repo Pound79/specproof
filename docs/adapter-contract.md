@@ -150,7 +150,8 @@ Examples の各行が端末の実行結果に出ていることを確かめる�
 
 ## 5. 設定解決ルール
 
-1. skill は実行開始時に repo root の `specproof.config.yaml` を探索する。
+1. skill は実行開始時に repo root の `specproof.config.yaml` と `specproof.config.yml` を探索する。
+   両方ある場合は `specproof.config.yaml` を使う（CLI と同じ優先順）。
 2. 適用する adapter・手順の必須キーが未設定ならエラーとし、consumer 固有値を勝手に補完しない。
    任意キーは手順に明示した fallback だけを許可する（agents の自己レビュー等）。
    traceability CLI 自体の探索・fallback は `packages/traceability/src/config.ts` の契約。
