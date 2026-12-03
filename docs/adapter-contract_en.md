@@ -74,7 +74,7 @@ Point `featuresDir` to the source features supplied to the runner and select the
 
 ## 5. Resolution
 
-1. Skills start by locating the root configuration.
+1. Skills start by locating `specproof.config.yaml` or `specproof.config.yml` in the repository root. When both exist, they use `specproof.config.yaml`, as the CLI does.
 2. Missing required keys stop the applicable skill. An optional key uses only the fallback specified for that step, e.g. a disclosed self-review when reviewers are absent. CLI discovery follows `packages/traceability/src/config.ts`.
 3. Use the `flutter` block for the Flutter adapter.
 4. Without `commands.traceability*`, use the corresponding `npx -y -p @pound79/specproof-traceability specproof-*` command. See the [CLI reference](../packages/traceability/README.md#cli).
