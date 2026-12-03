@@ -285,7 +285,10 @@ path と見出しは manifest 由来なので、path が `^[A-Za-z0-9._/-]+$` �
 （C0・C1・DEL）・U+2028/U+2029・BOM・双方向の制御文字を含まないときだけ、単一引用符で囲んで流す。当たらなければ
 流さずに人に示す。
 
-1. ブランチ作成: `{{config:git.branchPrefix}}<YYYY-MM-DD>` (`origin/<既定ブランチ>` から。既に作業ブランチ上ならそのまま)
+1. ブランチ作成: `{{config:git.branchPrefix}}<YYYY-MM-DD>` を、検証した今の HEAD から作る（既に作業ブランチ上ならそのまま）。
+   基点を `origin/<既定ブランチ>` に移さない（移すと、検証した spec・impl のコミットが PR から落ち、検証した内容と
+   PR の内容が食い違う）。HEAD が `origin/<既定ブランチ>` に無いコミットを含むとき（`git log origin/<既定ブランチ>..HEAD`）は、
+   そのコミットを示し、PR に含めてよいかをユーザーに確認してから進める
 2. conventional commit: `feat({{config:git.commitScope}}): sync BDD features with spec/impl drift (<link-ids>)`
 3. PR作成前にGitHub操作の可否を確認する。GitHub connector/MCPが利用できる場合はそれを優先し、CLIを使う場合は `command -v gh` と `gh auth status` を読み取り専用で確認する。
    - `gh` が `~/.config/gh` やOS Keychainなどのsandbox権限で失敗した場合、`gh auth login` / `gh auth refresh` を自動実行しない。pushまで成功していればブランチURLを提示し、PR作成はユーザーに案内して停止する。
