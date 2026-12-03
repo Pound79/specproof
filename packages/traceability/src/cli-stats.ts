@@ -1,5 +1,11 @@
 #!/usr/bin/env node
-import { compareCiTargets, formatCiTargets, formatCiSummary, readCiTargets } from "./ci-targets.js";
+import {
+  assertUnambiguousCiFeatures,
+  compareCiTargets,
+  formatCiTargets,
+  formatCiSummary,
+  readCiTargets,
+} from "./ci-targets.js";
 import { findFeatureFiles } from "./feature-files.js";
 import { uniqueFeatureTargets } from "./feature-identity.js";
 import path from "node:path";
@@ -73,6 +79,7 @@ const collectFeaturePaths = async (
   const paths = [...(found ?? []), ...registered];
   // 同じファイルに別名があるときは、宣言された名前を重複排除後にも残す。
   if (targetNames) {
+    assertUnambiguousCiFeatures(config.repoRoot, paths, targetNames);
     const priority = (name: string) => Number(targetNames.has(path.posix.basename(name)));
     paths.sort((a, b) => priority(b) - priority(a));
   }

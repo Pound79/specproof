@@ -2,6 +2,7 @@ import path from "node:path";
 import { isScalar, parseDocument, visit } from "yaml";
 import { readRegularFile } from "./bounded-read.js";
 import { printable } from "./display-text.js";
+import { featureIdentity } from "./feature-identity.js";
 import { resolveWithinRoot } from "./resolve.js";
 import type { FeatureScenarios } from "./stats.js";
 
@@ -92,6 +93,29 @@ export async function readCiTargets(root: string, relativePath: string) {
     }
   }
   return { features, targets };
+}
+
+/**
+ * 実体での重複排除の前に呼ぶ。排除後は別実体の同名ファイルが消え、曖昧さを検出できない。
+ * 同名・同一実体（リンク）は許し、同名・別実体は失敗させる。欠落した参照は欠落として別に報告する。
+ */
+export function assertUnambiguousCiFeatures(
+  repoRoot: string,
+  paths: readonly string[],
+  names: ReadonlySet<string>,
+): void {
+  const identities = new Map<string, string>();
+  for (const relPath of paths) {
+    const name = path.posix.basename(relPath);
+    if (!names.has(name)) continue;
+    const identity = featureIdentity(repoRoot, relPath);
+    if (identity === undefined) continue;
+    const known = identities.get(name);
+    if (known !== undefined && known !== identity) {
+      throw new Error("CI target feature basename is ambiguous");
+    }
+    identities.set(name, identity);
+  }
 }
 
 export function compareCiTargets(

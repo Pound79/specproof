@@ -231,6 +231,42 @@ test("同じfeatureが別名で先に見つかっても宣言した名前で一�
   }
 });
 
+test("宣言した名前が別の実体を指すリンクと重なれば一致と判定しない", () => {
+  feature("a.feature", "Feature: A\n @one\n Scenario: X\n  Given a value\n");
+  feature("b.feature", "Feature: B\n @two\n Scenario: Y\n  Given a value\n");
+  mkdirSync(path.join(root, "features", "sub"));
+  symlinkSync(path.join("..", "b.feature"), path.join(root, "features", "sub", "a.feature"));
+  plan(["a.feature", "b.feature"], { web: { tags: { "@one": 1, "@two": 1 } } });
+  const result = run("--strict", "--json");
+  expect(result.status).toBe(2);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toContain("CI target feature basename is ambiguous");
+});
+
+test("ディレクトリのリンク先にある同名の別実体も曖昧と判定する", () => {
+  feature("a.feature", "Feature: A\n @one\n Scenario: X\n  Given a value\n");
+  mkdirSync(path.join(root, "other"));
+  writeFileSync(
+    path.join(root, "other", "a.feature"),
+    "Feature: O\n @one\n Scenario: Y\n  Given a value\n",
+  );
+  symlinkSync(path.join("..", "other"), path.join(root, "features", "linked"));
+  plan(["a.feature"], { web: { tags: { "@one": 1 } } });
+  const result = run("--strict", "--json");
+  expect(result.status).toBe(2);
+  expect(result.stderr).toContain("CI target feature basename is ambiguous");
+});
+
+test("同じ名前のリンクが同じ実体を指すだけなら一度だけ数えて一致とする", () => {
+  feature("a.feature", "Feature: A\n @one\n Scenario: X\n  Given a value\n");
+  mkdirSync(path.join(root, "features", "sub"));
+  symlinkSync(path.join("..", "a.feature"), path.join(root, "features", "sub", "a.feature"));
+  plan(["a.feature"], { web: { tags: { "@one": 1 } } });
+  const result = run("--strict", "--json");
+  expect(result.status).toBe(0);
+  expect(JSON.parse(result.stdout).ciTargets).toMatchObject({ matches: true, totalCases: 1 });
+});
+
 test("同じ宣言で再集計しても各例は一度だけ数え、差分の理由をすべて表示する", async () => {
   const domain = "features/a.feature";
   const scenarios = parseFeatureScenarios(
