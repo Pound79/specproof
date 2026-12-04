@@ -22,8 +22,99 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   across sessions on the pull request. Reviewer evaluation cases and an offline aggregator
   (`scripts/review-eval.mjs`) are included. The shipped CLI, skills and templates are unchanged.
 
+### Changed
+
+- **BREAKING**: `specproof-check` は、登録したファイルが UTF-8 として読めないとき、警告 `non-utf8-content` を出す。hash は
+  中身を UTF-8 として読んだ文字列から計算するので、読めないバイトだけの書き換えは drift にならない。これまでは
+  何も出なかった。`--strict` では失敗になるので、UTF-8 でないファイルを登録している CI は、変換するか登録を
+  やめるまで止まる。hash の計算方法と manifest の形式は変わらない。
+- **BREAKING**: `specproof-check` reports the `non-utf8-content` warning for a registered file that is not valid UTF-8.
+  Hashes are computed from the content decoded as UTF-8, so a change limited to the undecodable bytes is not
+  drift. Nothing was reported before. The warning fails `--strict`, so CI that registers a file that is not
+  UTF-8 stops until the file is converted or no longer registered. Hash computation and the manifest format
+  are unchanged.
+- **BREAKING**: `specproof-check` と `specproof-stats` は、本文があるのに Feature 行もシナリオも読めない
+  feature（英語・日本語以外のキーワードで書き、`# language:` の無いもの）を、0 件として通さずエラーで止める。
+  対象は標準の Gherkin の規則で読む adapter（Playwright・KMP）。公開関数 `parseScenarios` も同じ入力で
+  例外を投げる。manifest の version は変わらない。
+- **BREAKING**: `specproof-check`, `specproof-stats` stop with an error on a feature whose content has no
+  Feature line or scenario the scanner can read (keywords of a language other than English or Japanese, with no
+  `# language:` line) instead of counting zero scenarios. This applies to adapters read with the standard
+  Gherkin rules (Playwright, KMP). The exported `parseScenarios` throws on the same input. The manifest version
+  is unchanged.
+- **BREAKING**: `layout.implGlobs` と `layout.implExcludeGlobs` は、どのファイルにも一致しない形のパターン
+  （先頭・末尾の `/` や `//`、`.`・`..` のセグメント、バックスラッシュ、前後の空白）を設定エラーにする。
+  これまでは黙って 0 件一致になり、監査や除外が効いていなかった。
+- **BREAKING**: `layout.implGlobs` and `layout.implExcludeGlobs` reject a pattern that is not a normalized
+  repository-relative path (a leading or trailing `/`, `//`, a `.` or `..` segment, a backslash, or leading or trailing whitespace).
+  Such a pattern used to match nothing silently, so the audit or exclusion did not apply.
+- **BREAKING**: `specproof-check`・`specproof-update`・`specproof-list`・`specproof-stats` は、値を取る
+  オプション（`--root`・`--manifest` など）を 2 回指定するとエラーで止まる。`--link-id` と `--spec-ref` は
+  従来どおり重ねて指定できる。
+- **BREAKING**: `specproof-check`, `specproof-update`, `specproof-list` and `specproof-stats` stop with an
+  error when an option that takes a value (`--root`, `--manifest`, ...) is given more than once. `--link-id` and
+  `--spec-ref` can still be repeated.
+- `specproof-list` の候補名は、ファイル名から `candidateSuffix` を除いた残りから作る
+  （`company_data_page.dart` は `company-data`。これまでは `company_data_page`）。公開関数 `toDomainName` は
+  `_` を `-` にする。`pagesDir` が無いときの
+  エラーは、絶対パスではなく設定の値を示す。
+- `specproof-list` suggests a domain name from the file name without `candidateSuffix`
+  (`company_data_page.dart` becomes `company-data`, previously `company_data_page`). The exported
+  `toDomainName` turns `_` into `-`. The error for a missing
+  `pagesDir` shows the configured value, not an absolute path.
+- `specproof init --adapter auto` と `specproof detect` は、Kotlin Multiplatform を適用していない Android
+  アプリの `build.gradle` を web backend と読まない。Playwright を選ばず、`--adapter` の明示を求める。
+- `specproof init --adapter auto` and `specproof detect` no longer read the `build.gradle` of an Android app
+  without Kotlin Multiplatform as a web backend. They do not pick Playwright and ask for an explicit `--adapter`.
+- `specproof init` は、上書きせずに残した設定の adapter か `layout.e2eRoot` が今回の指定と違うとき、
+  stderr に警告を出す（終了コードは変わらない）。
+- `specproof init` prints a warning on stderr when the config it kept names a different adapter or
+  `layout.e2eRoot` than the current run. The exit status is unchanged.
+- skill: `specproof-sync`・`specproof-new-feature`・`specproof-bootstrap` は、同梱の生成ガイドを基本にし、
+  `layout.idiomGuide` を設定していれば併せて読んで文体と言い回しを優先する（3 つで読み方が食い違っていた）。コマンドに入れる値の引用の規則を、コマンドを
+  実行する全 skill に書いた。bless を人が行う範囲（`specproof-implement` の後）と、spec の無いリンクを
+  `specproof-check` が報告しないことを、実際の手順と実装に合わせて書き直した。
+- Skills: `specproof-sync`, `specproof-new-feature` and `specproof-bootstrap` follow the bundled generation
+  guide and, when `layout.idiomGuide` is set, read it too and prefer it on wording and style. The three skills
+  used to disagree. Every skill that runs commands states how to quote
+  values placed in a command. The scope of the human bless (after `specproof-implement`) and the fact that
+  `specproof-check` does not report links without a spec now match the steps and the implementation.
+- Playwright と Flutter の雛形の README に、見本の feature が未登録のため、生成直後の drift-check が
+  `unregistered-feature` で失敗することと対処を書いた。
+- The Playwright and Flutter template READMEs state that the generated drift check fails with
+  `unregistered-feature` right after `specproof init`, because the sample feature is not registered, and what to do.
+
 ### Fixed
 
+- `specproof-update --dry-run` は、manifest の中身の検査で拒否される更新（YAML の alias を共有する hash、
+  hash 以外が変わる更新）を、成功として表示せずに同じエラーで止める。書き込み先の検査は、従来どおり
+  実際の更新だけが行う。
+- `specproof-update --dry-run` stops with the same error as a real run when the manifest content check rejects
+  the update: a hash shared through a YAML alias, or a change to anything other than hashes. Checks on the
+  write target still run only for a real update.
+- 同じ spec ファイルの節を多数のリンクが参照するときの `specproof-check` / `specproof-update` を速くした
+  （参照ごとにファイル全体の見出しを読み直さない）。hash の値は変わらない。
+- `specproof-check` and `specproof-update` are faster when many links reference sections of one spec file.
+  Headings are no longer re-read for every reference. Hash values are unchanged.
+- `layout.specHeadingIgnore` の `<path>#<見出し>` は、`#` を名前に含む別のファイルの見出しを外さない。
+- A `<path>#<heading>` entry in `layout.specHeadingIgnore` no longer excludes a heading of a different file
+  whose name contains `#`.
+- `specproof init` は、`--adapter`・`--dir`・`--agent` を重ねて指定すると、後ろの値を黙って採らずにエラーで止まる。
+- `specproof init` stops with an error when `--adapter`, `--dir` or `--agent` is given more than once, instead
+  of silently using the last value.
+- `specproof-bootstrap` の page object の glob で拡張子の `.` が重なっていた誤りと、`specproof-setup` の
+  Flutter の手順にあった未定義の `{{project-name}}` を直した。
+- Fixed a doubled `.` before the extension in the page object glob of `specproof-bootstrap`, and an undefined
+  `{{project-name}}` in the Flutter steps of `specproof-setup`.
+- Release ワークフローは、タグの指すコミットが `origin/main` に載っていなければ公開の前に止まる。
+  `scripts/release.sh` は、ローカルの `main` に `origin/main` に無いコミットがあれば何も変更せずに止まる。
+- The Release workflow stops before publishing when the tagged commit is not on `origin/main`.
+  `scripts/release.sh` stops without changing anything when local `main` has a commit that is not on
+  `origin/main`.
+- 貢献者向け: `core.hooksPath` が `scripts/githooks` を指していない clone では、`npm install` が私的な語の
+  フックを有効にするコマンドを表示する（設定は変えない）。
+- For contributors: in a clone where `core.hooksPath` does not point at `scripts/githooks`, `npm install`
+  prints the command that enables the private-name hooks. It does not change git config.
 - skill の手順の食い違いを直した。設定の解決は `specproof.config.yml` も探し、`specproof-sync` は
   手順に必要な設定だけを解決して、差分とブランチの基点に既定ブランチを使う（`main` に固定しない）。
 - Fixed inconsistent skill instructions. Config resolution also looks for `specproof.config.yml`.
