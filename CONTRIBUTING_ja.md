@@ -48,7 +48,9 @@ $EDITOR ~/.config/git/private-terms.txt   # 1 行 1 語。空行と # で始ま�
 ステージした各ファイルの内容・パス・名義、commit-msg はメッセージの全文を検査する。
 pre-push は送り先の ref 名、送る全コミット、多段の注釈付きタグとその参照先を検査する。
 commit を介さず tree や blob を指すタグも対象にし、ref の削除は妨げない。
-語彙ファイルが無いときは、省略した旨を表示して通す。
+語彙ファイルが無いときは、省略した旨を表示して通す。`core.hooksPath` が `scripts/githooks` を
+指していない clone では、`npm install` と `npm ci` が有効化のコマンドを表示する（表示するだけで、
+git の設定は変えない。CI では表示しない）。
 
 commit-msg は、実効の cleanup を設定値だけでは確定できないため、コメント行や scissors
 以降も安全側で検査する。削除予定のコメントや `git commit -v` の差分で拒否された場合は、
