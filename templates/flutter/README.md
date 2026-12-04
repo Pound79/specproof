@@ -71,7 +71,7 @@ bdd_tests/
 
 ## drift のゲートを効かせる
 
-`specproof init` は `.github/workflows/specproof-drift-check.yml` も置き、PR ごとに `specproof-check --strict` を実行する。PR は manifest の hash・`specproof.config.yaml`・ワークフロー自体を書き換えられるので、検査だけでは drift を止められない。ブランチの保護で必須のステータスチェックにし、`specproof.config.yaml` / `specproof.config.yml`・`traceability.yaml`・`.npmrc`・`.github/workflows/` を CODEOWNERS で守る。設定ファイルが無ければワークフローは失敗する。詳しくは [drift のゲートが保証しないこと](https://github.com/Pound79/specproof/blob/main/docs/security-model.md#drift-のゲートが保証しないこと)。
+`specproof init` は `.github/workflows/specproof-drift-check.yml` も置き、PR ごとに `specproof-check --strict` を実行する。PR は manifest の hash・`specproof.config.yaml`・ワークフロー自体を書き換えられるので、検査だけでは drift を止められない。ブランチの保護で必須のステータスチェックにし、`specproof.config.yaml` / `specproof.config.yml`・`traceability.yaml`・`.npmrc`・`.github/workflows/` を CODEOWNERS で守る。設定ファイルが無ければワークフローは失敗する。見本の `integration_test/features/counter.feature` は `traceability.yaml` に登録していないので、`specproof init` の直後はこの検査が `unregistered-feature` で失敗する。最初の PR で、feature をリンクに登録するか見本を削除する。詳しくは [drift のゲートが保証しないこと](https://github.com/Pound79/specproof/blob/main/docs/security-model.md#drift-のゲートが保証しないこと)。
 
 ## BDD 方法論の参照ポイント
 

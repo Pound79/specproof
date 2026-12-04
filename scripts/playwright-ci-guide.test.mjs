@@ -117,7 +117,10 @@ test("CI の手引きは、trace を上げる例外を条件付きで書き、�
   assert.match(exception, /retention-days: [1-7]\b/);
   assert.match(exception, /path: .*test-results\//);
   // 保存したセッションと HTML レポートは例外でも上げない。
-  const yaml = exception.slice(exception.indexOf("```yaml"));
+  // 目印が無いと末尾の 1 文字だけを切り出し、下の否定の検査が何も見ずに通る。
+  const yamlFrom = exception.indexOf("```yaml");
+  assert.ok(yamlFrom >= 0, "例外の YAML の例が無い");
+  const yaml = exception.slice(yamlFrom);
   assert.doesNotMatch(yaml, /playwright\/\.auth|playwright-report/);
   assert.match(exception, /`playwright\/\.auth\/`）と HTML レポート（`playwright-report\/`。[^）]*）は含めない/);
   // 雛形の README と設定のコメントは、既定は上げないまま、例外の条件は手引きを見るよう案内する。

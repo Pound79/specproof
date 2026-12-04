@@ -46,6 +46,11 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 手元で checkout して `npm test` を実行するのと同じことで、この確認が見つけるのはコマンドや設定の
 差し替えだけである。
 
+リポジトリ・設定・manifest から取った値（パス、ブランチ名、取り込み元の名前、project 名など）をコマンドに
+入れるときは、人に渡すときも自分で実行するときも単一引用符で囲む。`'` や改行などシェルが解釈する文字を
+含む値はコマンドに入れず、値とともにユーザーに示して扱いを聞く。`-` で始まる値も、引用符で囲んでもオプションと
+して読まれるので同じく入れない。パスを渡すコマンドが `--` を受け付けるなら、パスは `--` の後ろに置く。
+
 ## 0. 設定の解決（最初に必ず実行）
 
 リポルートの `specproof.config.yaml`（または `specproof.config.yml`）を読み、以下の適用する adapter・手順に必要な `{{config:...}}` トークンを
@@ -97,7 +102,7 @@ specproof init --adapter <framework>
 2. このセクションを実装しているファイル (web ページ / lambda 等) を特定する。
    仕様から自明でなければユーザーに確認する
    (エージェントのユーザー確認ツールを使う)。
-3. `../specproof-sync/prompts/system.md`（存在する場合）または `{{config:layout.idiomGuide}}`（設定されている場合）の生成ガイドに従い
+3. `../specproof-sync/prompts/system.md` の生成ガイド（`{{config:layout.idiomGuide}}` が設定されている場合はそのファイルも読み、文体と言い回しはそちらを優先）に従い
    `{{config:layout.featuresDir}}/<feature-name>.feature` を作成する:
    - Gherkin 言語 `{{config:language}}` のキーワード（`機能:` / `背景:` / `シナリオ:` / `前提` / `もし` / `ならば` / `かつ` 等）を使う。
      キーワード集合は `{{config:language}}` から Cucumber i18n テーブル経由で導出する。
