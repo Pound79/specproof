@@ -66,33 +66,71 @@ export interface HeadingCandidate extends Heading {
 const legacyTextOf = (line: string, level: number): string | undefined =>
   line.startsWith(`${"#".repeat(level)} `) ? line.trimEnd().slice(level + 1) : undefined;
 
+type Ignored = ArrayLike<boolean | number>;
+
+/** 1 つの走査（行と、読み飛ばす行）の見出し。参照ごとに全行へ正規表現を掛け直さないために持つ。 */
+interface LineHeadings {
+  /** 行ごとの見出しの深さ（見出しでない行と読み飛ばす行は 0）。 */
+  levels: Uint8Array;
+  /** 深さごとの見出しの一覧（求めた深さだけ）。 */
+  byLevel: Map<number, readonly HeadingCandidate[]>;
+}
+
+// 走査（ignored の配列。読み飛ばしの無い読み方では行の配列）ごとに持ち、走査が捨てられれば一緒に消える。
+// 持つのは配列だけにする（見出しの名前から引く Map は、見出しだけを並べた大きな中身でメモリを使い切る）。
+const lineHeadingsCache = new WeakMap<object, Map<HeadingParser, LineHeadings>>();
+
+const lineHeadingsOf = (
+  lines: readonly string[],
+  ignored: Ignored | undefined,
+  parse: HeadingParser,
+): LineHeadings => {
+  const key: object = ignored ?? lines;
+  const byParser = lineHeadingsCache.get(key) ?? new Map<HeadingParser, LineHeadings>();
+  lineHeadingsCache.set(key, byParser);
+  const cached = byParser.get(parse);
+  if (cached !== undefined) return cached;
+  const levels = new Uint8Array(lines.length);
+  for (let index = 0; index < lines.length; index += 1) {
+    if (ignored?.[index]) continue;
+    levels[index] = parse(lines[index])?.level ?? 0;
+  }
+  const headings: LineHeadings = { levels, byLevel: new Map() };
+  byParser.set(parse, headings);
+  return headings;
+};
+
 // Every ATX heading of exactly `level` in `lines`, in document order, skipping the lines a scan
 // marks as ignored (fenced code, HTML blocks). Used for unregistered-heading and duplicate-heading
-// detection and to find the target section of computeHeadingSectionHash.
+// detection and to find the target section of computeHeadingSectionHash. 返す配列は走査の間
+// 使い回すので、呼び出し側は書き換えない。
 const collectHeadingCandidates = (
   lines: readonly string[],
   level: number,
-  ignored: ArrayLike<boolean | number>,
+  ignored: Ignored | undefined,
   parse: HeadingParser,
-): HeadingCandidate[] => {
+): readonly HeadingCandidate[] => {
+  const { levels, byLevel } = lineHeadingsOf(lines, ignored, parse);
+  const cached = byLevel.get(level);
+  if (cached !== undefined) return cached;
   const headings: HeadingCandidate[] = [];
   for (let index = 0; index < lines.length; index += 1) {
-    if (ignored[index]) {
-      continue;
-    }
+    if (levels[index] !== level) continue;
     const line = lines[index];
-    const parsed = parse(line);
-    if (parsed?.level === level) {
-      headings.push({ line: index + 1, text: parsed.text, legacyText: legacyTextOf(line, level) });
-    }
+    headings.push({
+      line: index + 1,
+      text: parse(line)?.text ?? "",
+      legacyText: legacyTextOf(line, level),
+    });
   }
+  byLevel.set(level, headings);
   return headings;
 };
 
 // 旧 raw 名と別の canonical 名が衝突しても、保存済み参照を別の節へ移さない。
 // 文書全体の旧完全一致を優先し、無い場合だけ現在の正規化名を照合する。
 export const resolveHeadingReference = (
-  headings: HeadingCandidate[],
+  headings: readonly HeadingCandidate[],
   reference: string,
 ): HeadingCandidate | undefined =>
   headings.find((heading) => heading.legacyText === reference) ??
@@ -114,10 +152,10 @@ const sectionRange = (
   if (target === undefined) return undefined;
   const start = target.line - 1;
   const exact = target.legacyText === heading;
+  const { levels } = lineHeadingsOf(lines, ignored, parse);
   for (let i = start + 1; i < lines.length; i += 1) {
-    if (ignored[i]) continue;
-    const nextLevel = parse(lines[i])?.level;
-    if (nextLevel !== undefined && nextLevel <= level) return { start, end: i, exact };
+    const nextLevel = levels[i];
+    if (nextLevel !== 0 && nextLevel <= level) return { start, end: i, exact };
   }
   return { start, end: lines.length, exact };
 };
@@ -218,15 +256,10 @@ const mayBeReferencedAfter = (
   heading: string,
   level: number,
 ): boolean => {
-  for (let i = from; i < scan.lines.length; i += 1) {
-    const line = scan.lines[i];
-    const parsed = parseVisibleHeading(line);
-    if (
-      parsed?.level === level &&
-      (parsed.text === heading || legacyTextOf(line, level) === heading)
-    ) {
-      return true;
-    }
+  // 読み飛ばしの無い読み方の見出し（文書の順）を後ろから見て、from より前に来たら止める。
+  const candidates = collectHeadingCandidates(scan.lines, level, undefined, parseVisibleHeading);
+  for (let i = candidates.length - 1; i >= 0 && candidates[i].line > from; i -= 1) {
+    if (candidates[i].text === heading || candidates[i].legacyText === heading) return true;
   }
   return false;
 };

@@ -9,6 +9,7 @@ import {
   withSectionScanCache,
 } from "./hash.js";
 import {
+  assertManifestSavable,
   loadManifest,
   saveManifest,
   type FileRef,
@@ -372,8 +373,10 @@ const updateManifestHashesUncached = async (
     links: results.map((result) => result.link),
   };
   const changes = results.flatMap((result) => result.changes);
-  if (!dryRun && changes.length > 0) {
-    await saveManifest(manifestPath, updated, manifest, repoRoot);
+  if (changes.length > 0) {
+    // dry-run でも保存の前の検査は通す。通さないと、保存では拒否される更新を成功と表示する。
+    if (dryRun) assertManifestSavable(updated, manifest);
+    else await saveManifest(manifestPath, updated, manifest, repoRoot);
   }
   if (plan === undefined) return { ...updated, changes };
   const skipped = results.flatMap((result) => (result.skipped ? [result.skipped] : []));

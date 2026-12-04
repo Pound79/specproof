@@ -4,6 +4,7 @@ import { compileGlob, globBaseDir, type GlobMatcher } from "./glob.js";
 import { resolveWithinRoot } from "./resolve.js";
 import type { DriftWarning } from "./check.js";
 import type { TraceabilityManifest } from "./manifest.js";
+import { printable } from "./display-text.js";
 
 // Directory names never worth descending into for implGlobs matching — always
 // excluded, at any depth, regardless of what implGlobs says.
@@ -43,6 +44,20 @@ const walkFiles = async (absDir: string): Promise<string[]> => {
 const MAX_IMPL_GLOBS = 256;
 const MAX_IMPL_GLOB_LENGTH = 1024;
 
+// 照合はリポジトリ相対の POSIX パス（`src/a.ts`）と、セグメントごとに比べる。空のセグメント
+// （`//`・先頭や末尾の `/`）、`.`・`..`、バックスラッシュ、前後の空白を含むパターンはどのパスにも
+// 一致せず、監査や除外が黙って無効になる。先頭の `./` だけは照合の前に除く（glob.ts）。
+const unmatchableReason = (pattern: string): string | undefined => {
+  if (pattern !== pattern.trim()) return "has leading or trailing whitespace";
+  if (pattern.includes("\\")) return "uses a backslash (separate directories with /)";
+  const segments = pattern.replace(/^(?:\.\/)+/, "").split("/");
+  if (segments.includes("")) {
+    return "is empty, or has an empty path segment (a leading or trailing /, or //)";
+  }
+  if (segments.includes(".") || segments.includes("..")) return "has a . or .. path segment";
+  return undefined;
+};
+
 export const assertGlobLimits = (patterns: string[], key = "layout.implGlobs"): void => {
   if (patterns.length > MAX_IMPL_GLOBS) {
     throw new Error(`${key}: at most ${MAX_IMPL_GLOBS} distinct patterns are allowed`);
@@ -52,6 +67,15 @@ export const assertGlobLimits = (patterns: string[], key = "layout.implGlobs"): 
     throw new Error(
       `${key}: a pattern must be at most ${MAX_IMPL_GLOB_LENGTH} characters (got ${tooLong.length})`,
     );
+  }
+  for (const pattern of patterns) {
+    const reason = unmatchableReason(pattern);
+    if (reason !== undefined) {
+      throw new Error(
+        `${key}: pattern ${printable(JSON.stringify(pattern))} ${reason}. ` +
+          "Write a normalized repository-relative path such as src/**/*.ts",
+      );
+    }
   }
 };
 

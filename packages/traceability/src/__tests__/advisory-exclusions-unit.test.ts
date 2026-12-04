@@ -37,6 +37,19 @@ describe("applyAdvisoryExclusions", () => {
     assert.deepEqual(result.excluded, { unregisteredImpl: 1, unregisteredSpecHeading: 1 });
   });
 
+  test("見出し単位の指定は、`#` を含む名前の別のファイルの見出しを外さない", () => {
+    // 指定はファイル docs/a の見出し「b.md#c」。ファイル docs/a#b.md の見出し「c」とは別の節。
+    const result = applyAdvisoryExclusions(
+      [heading("docs/a", "b.md#c"), heading("docs/a#b.md", "c")],
+      { specHeadingIgnore: ["docs/a#b.md#c"] },
+    );
+    assert.deepEqual(
+      result.warnings.map((warning) => [warning.path, warning.heading]),
+      [["docs/a#b.md", "c"]],
+    );
+    assert.deepEqual(result.excluded, { unregisteredImpl: 0, unregisteredSpecHeading: 1 });
+  });
+
   test("見出し単位の指定は、そのファイルのその見出しだけを外す（前後の空白と ./ は無視する）", () => {
     const result = applyAdvisoryExclusions(
       [heading("docs/a.md", "Roles"), heading("docs/a.md", "Rules"), heading("docs/b.md", "Roles")],

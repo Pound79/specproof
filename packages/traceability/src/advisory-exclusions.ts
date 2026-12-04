@@ -5,6 +5,7 @@ import path from "node:path";
 import type { DriftWarning } from "./check.js";
 import { compileGlob } from "./glob.js";
 import { assertGlobLimits } from "./impl-audit.js";
+import { sectionKey } from "./spec-ref-selector.js";
 
 export interface AdvisoryExclusionOptions {
   /** unregistered-impl から外すファイルの glob（implGlobs と同じ書き方）。 */
@@ -27,6 +28,7 @@ export interface AdvisoryExclusionResult {
 const normalize = (relPath: string): string => path.posix.normalize(relPath);
 
 // 最初の `#` で分ける。パスに `#` を含むファイルは、見出しを付けずにファイル全体で外す形だけが使える。
+// 照合はパスと見出しの組で行う（`#` でつないだ文字列で比べると、`#` を含むパスと見出しの組が衝突する）。
 const parseHeadingIgnore = (entries: string[]): { files: Set<string>; headings: Set<string> } => {
   const files = new Set<string>();
   const headings = new Set<string>();
@@ -35,7 +37,7 @@ const parseHeadingIgnore = (entries: string[]): { files: Set<string>; headings: 
     if (hash < 0) {
       files.add(normalize(entry.trim()));
     } else {
-      headings.add(`${normalize(entry.slice(0, hash).trim())}#${entry.slice(hash + 1).trim()}`);
+      headings.add(sectionKey(entry.slice(0, hash).trim(), entry.slice(hash + 1).trim()));
     }
   }
   return { files, headings };
@@ -63,7 +65,8 @@ export const applyAdvisoryExclusions = (
     if (warning.kind === "unregistered-spec-heading") {
       const ignored =
         ignore.files.has(relPath) ||
-        (warning.heading !== undefined && ignore.headings.has(`${relPath}#${warning.heading}`));
+        (warning.heading !== undefined &&
+          ignore.headings.has(sectionKey(relPath, warning.heading)));
       return ignored ? "heading" : undefined;
     }
     return undefined;

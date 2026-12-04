@@ -101,7 +101,19 @@ describe("buildDomainList", () => {
     const { candidates } = buildDomainList(manifest, ["home_page.dart", "helpers.dart"], {
       candidateSuffix: "_page.dart",
     });
-    expect(candidates).toEqual([{ suggestedDomain: "home_page", page: "home_page.dart" }]);
+    expect(candidates).toEqual([{ suggestedDomain: "home", page: "home_page.dart" }]);
+  });
+
+  // 候補名は candidateSuffix を除いた残りから作る（既定の Page.tsx 以外でも接尾辞を残さない）。
+  it.each([
+    ["_page.dart", "company_data_page.dart", "company-data"],
+    ["Screen.kt", "CheckoutScreen.kt", "checkout"],
+    ["Page.ts", "LoginPage.ts", "login"],
+    [".tsx", "CompanyDataPage.tsx", "company-data"],
+    ["View.swift", "View.swift", "view"],
+  ])("candidateSuffix %s: %s は %s になる", (candidateSuffix, name, suggestedDomain) => {
+    const { candidates } = buildDomainList(manifest, [name], { candidateSuffix });
+    expect(candidates).toEqual([{ suggestedDomain, page: name }]);
   });
 });
 

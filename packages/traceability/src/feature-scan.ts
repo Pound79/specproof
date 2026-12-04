@@ -202,6 +202,8 @@ export const parseScenarios = (content: string, options: ParseOptions = {}): Sca
   let featureSeen = false;
   // Background は Feature・Rule ごとに最初の Scenario より前で 1 回だけ要素になる。
   let backgroundAllowed = false;
+  // 要素・step・説明文になりうる行（空行・コメント・タグ以外）があったか。
+  let hasBody = false;
 
   // 完成したシナリオだけを返却用配列に追加し、公開する要素は後で変更しない。
   const finishCurrent = (): void => {
@@ -264,6 +266,7 @@ export const parseScenarios = (content: string, options: ParseOptions = {}): Sca
       continue;
     }
     inHeader = false;
+    hasBody = true;
     if (!featureSeen && patterns.feature.test(trimmed)) {
       featureSeen = true;
       featureTags = pendingStateTags;
@@ -346,6 +349,11 @@ export const parseScenarios = (content: string, options: ParseOptions = {}): Sca
     throw new Error("Unclosed Gherkin docstring");
   }
   finishCurrent();
+  // 本文があるのに Feature 行もシナリオも読めないのは、en / ja 以外のキーワードで書かれた feature
+  // （言語の宣言なし）か、feature でないファイル。0 件として返すと、実装待ちが無いように見える。
+  if (hasBody && !featureSeen && scenarios.length === 0) {
+    throw new Error("No Feature line the scanner can read (it reads en / ja keywords)");
+  }
   return scenarios;
 };
 

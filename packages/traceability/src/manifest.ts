@@ -287,13 +287,17 @@ export const loadManifest = async (manifestPath: string): Promise<TraceabilityMa
   return parsed;
 };
 
-export const saveManifest = async (
-  manifestPath: string,
+interface ManifestText {
+  text: string;
+  /** 読み込んだときの中身。original を渡したときだけ（書き込み時の同時編集の検出に使う）。 */
+  source: string | undefined;
+}
+
+// 保存する中身を作る。書き込む前の検査（criteria、alias、hash 以外が変わらないこと）はここで終える。
+const renderManifest = (
   manifest: TraceabilityManifest,
   original?: TraceabilityManifest,
-  /** 指定時は、リンク解決後の書込先を保存直前にも repo 内へ制限する。 */
-  repoRoot?: string,
-): Promise<void> => {
+): ManifestText => {
   // 既存の writer の振る舞いを保ち、新しい criteria だけをファイル更新前に検査する。
   manifest.links.forEach((link, index) => {
     assertCriteria(link.criteria, `links[${index}].criteria`);
@@ -312,6 +316,29 @@ export const saveManifest = async (
     original && source !== undefined
       ? replaceManifestHashes(source, original, manifest)
       : header + stringify(manifest);
+  return { text, source };
+};
+
+/**
+ * saveManifest が保存する中身について行う検査（criteria、alias を共有する hash、hash 以外が
+ * 変わらないこと）だけを行う。specproof-update --dry-run が、この検査で拒否される更新を成功として
+ * 見せないために使う。書き込み先の検査（repo の内側か）と、読み込み後の同時編集の検出は含まない。
+ */
+export const assertManifestSavable = (
+  manifest: TraceabilityManifest,
+  original: TraceabilityManifest,
+): void => {
+  renderManifest(manifest, original);
+};
+
+export const saveManifest = async (
+  manifestPath: string,
+  manifest: TraceabilityManifest,
+  original?: TraceabilityManifest,
+  /** 指定時は、リンク解決後の書込先を保存直前にも repo 内へ制限する。 */
+  repoRoot?: string,
+): Promise<void> => {
+  const { text, source } = renderManifest(manifest, original);
   await writeFileAtomic(await writeTargetOf(manifestPath, repoRoot), text, source);
 };
 

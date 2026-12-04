@@ -21,6 +21,30 @@ for (const option of [
     }
   });
 }
+// 後ろの値を黙って採ると、どちらが使われたかが出力から分からない（specproof init と同じ扱い）。
+for (const option of [
+  "--manifest",
+  "--root",
+  "--pages-dir",
+  "--candidate-suffix",
+  "--ci-targets",
+]) {
+  test(`${option} の重複を拒否する`, () => {
+    assert.throws(
+      () => parseCliArgs([option, "a", "--json", option, "b"]),
+      new RegExp(`${option} is given more than once`),
+    );
+    assert.throws(() => parseCliArgs([option, "a", option, "a"]), /is given more than once/);
+  });
+}
+test("重ねて指定できるオプションと真偽値フラグの重複は受け付ける", () => {
+  const parsed = parseCliArgs([
+    ...["--link-id", "a", "--link-id", "b", "--spec-ref", "x#y", "--spec-ref", "x#z"],
+    ...["--json", "--json"],
+  ]);
+  assert.deepEqual(parsed.linkIds, ["a", "b"]);
+  assert.deepEqual(parsed.specRefs, ["x#y", "x#z"]);
+});
 for (const [command, option] of [
   ["check", "--dry-run"],
   ["check", "--spec-ref"],

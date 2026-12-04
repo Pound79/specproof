@@ -110,6 +110,10 @@ export const parseCliArgs = (argv: string[], command?: TraceabilityCommand): Par
     } else if (key === "specRef") {
       specRefs.push(value);
     } else {
+      // 後ろの値を黙って採らない。どちらが使われたかが出力から分からなくなる。
+      if (key in values) {
+        throw new CliUsageError(`${arg} is given more than once`);
+      }
       values[key] = value;
     }
     i += 1;

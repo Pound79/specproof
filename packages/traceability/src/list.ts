@@ -50,7 +50,15 @@ export const toDomainName = (pageBaseName: string): string =>
     .replace(/Page$/, "")
     .replace(/([A-Z])(?=[A-Z][a-z])/g, "$1-")
     .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .replaceAll("_", "-")
     .toLowerCase();
+
+// 候補名は candidateSuffix を除いた残りから作る（`company_data_page.dart` と `_page.dart` なら
+// `company-data`）。接尾辞がファイル名の全体なら、拡張子だけを除いた名前を使う。
+const domainStem = (fileName: string, candidateSuffix: string): string => {
+  const stem = fileName.slice(0, fileName.length - candidateSuffix.length);
+  return stem === "" ? fileName.replace(/\.[^./]+$/, "") : stem.replace(/\.[^./]+$/, "");
+};
 
 /**
  * Registered domains (from the manifest) plus untracked page candidates: files
@@ -79,12 +87,12 @@ export const buildDomainList = (
 
   const candidates: DomainCandidate[] = pageFileNames
     .filter((name) => name.endsWith(candidateSuffix))
-    .map((name) => (pagesDir ? path.posix.join(pagesDir, name) : name))
-    .filter((page) => !referencedImpl.has(page))
-    .map((page) => {
-      const base = path.posix.basename(page).replace(/\.[^./]+$/, "");
-      return { suggestedDomain: toDomainName(base), page };
-    })
+    .map((name) => ({ name, page: pagesDir ? path.posix.join(pagesDir, name) : name }))
+    .filter(({ page }) => !referencedImpl.has(page))
+    .map(({ name, page }) => ({
+      suggestedDomain: toDomainName(domainStem(name, candidateSuffix)),
+      page,
+    }))
     .sort((a, b) => a.suggestedDomain.localeCompare(b.suggestedDomain));
 
   return { registered, candidates };

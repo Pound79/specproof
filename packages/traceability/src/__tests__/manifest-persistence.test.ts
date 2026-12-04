@@ -78,3 +78,25 @@ test("alias の共有値を意図せず変える更新は拒否する", async ()
     await assert.rejects(saveManifest(file, updated, original), /hashes only/);
     assert.equal(await readFile(file, "utf8"), raw);
   }));
+
+test("--dry-run は、保存で拒否される更新を成功として見せない", async () =>
+  fixture(async (root, file) => {
+    await writeFile(path.join(root, "impl.txt"), "changed\n");
+    const raw =
+      yaml("PENDING").replace("hash: 'PENDING'", "hash: &hash 'PENDING'") +
+      "extensionHash: *hash\n";
+    await writeFile(file, raw);
+    await assert.rejects(updateManifestHashes(file, root, { dryRun: true }), /hashes only/);
+    await assert.rejects(updateManifestHashes(file, root), /hashes only/);
+    assert.equal(await readFile(file, "utf8"), raw);
+  }));
+
+test("--dry-run は保存できる更新を書き込まずに報告する", async () =>
+  fixture(async (root, file) => {
+    await writeFile(path.join(root, "impl.txt"), "changed\n");
+    const raw = yaml("PENDING");
+    await writeFile(file, raw);
+    const result = await updateManifestHashes(file, root, { dryRun: true });
+    assert.equal(result.changes.length, 1);
+    assert.equal(await readFile(file, "utf8"), raw);
+  }));
