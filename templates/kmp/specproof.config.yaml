@@ -10,10 +10,10 @@ commands:
   typecheck: "cd kmp-e2e && sh gradlew :shared:jvmJar :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest"
   lint: "cd kmp-e2e && sh gradlew :androidApp:lintDebug"
   smoke: 'cd kmp-e2e && sh gradlew :androidApp:connectedDebugAndroidTest -PspecproofSmoke="$OLDPWD"'
-  traceabilityCheck: "npx -y -p @pound79/specproof-traceability@0.10.0 specproof-check"
-  traceabilityUpdate: "npx -y -p @pound79/specproof-traceability@0.10.0 specproof-update"
-  traceabilityList: "npx -y -p @pound79/specproof-traceability@0.10.0 specproof-list"
-  traceabilityStats: "npx -y -p @pound79/specproof-traceability@0.10.0 specproof-stats"
+  traceabilityCheck: "npx -y -p @pound79/specproof-traceability@0.11.0 specproof-check"
+  traceabilityUpdate: "npx -y -p @pound79/specproof-traceability@0.11.0 specproof-update"
+  traceabilityList: "npx -y -p @pound79/specproof-traceability@0.11.0 specproof-list"
+  traceabilityStats: "npx -y -p @pound79/specproof-traceability@0.11.0 specproof-stats"
 
 layout:
   e2eRoot: kmp-e2e
