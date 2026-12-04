@@ -36,6 +36,10 @@ export const parseFlags = (args: string[], command?: Command): Flags => {
     if (value === undefined || value.length === 0 || looksLikeOption(value)) {
       throw new Error(`${arg} requires a value`);
     }
+    // 重ねた値のどちらを採ったかは出力から分からないので、後勝ちにせず止める。
+    if (key in flags) {
+      throw new Error(`${arg} is given more than once`);
+    }
     flags[key] = value;
     i += 1;
   }

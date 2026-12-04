@@ -24,6 +24,7 @@ import { printable } from "./display-text.js";
 import { missingSensitiveEntries } from "./gitignore-gap.js";
 import { readSmallTextFile } from "./bounded-read.js";
 import { ScaffoldJournal } from "./scaffold-journal.js";
+import { keptConfigWarning } from "./kept-config.js";
 
 export type AgentType = "claude" | "codex" | "all";
 
@@ -139,8 +140,12 @@ export async function resolveAutoAdapter(
     return { adapter: picked.adapter, dir: picked.dir };
   }
   if (result.candidates.length === 0) {
+    const found = (result.unsupported ?? [])
+      .map((item) => `Found: ${printable(item)} (no adapter covers it yet).\n`)
+      .join("");
     throw new Error(
       "Could not detect a supported framework from the repository files.\n" +
+        found +
         "Specify an adapter explicitly: specproof init --adapter <playwright|flutter|kmp>",
     );
   }
@@ -412,6 +417,13 @@ export async function runInit(opts: InitOptions): Promise<void> {
         "so an equivalent pattern (e.g. .env*) or a parent .gitignore that already covers " +
         "an entry is not recognized.",
     );
+  }
+  if (skipped.includes(configName)) {
+    const warning = keptConfigWarning(repoRoot, configName, {
+      adapter,
+      e2eRoot: e2eRelative.split(path.sep).join("/"),
+    });
+    if (warning !== undefined) console.warn(`\n${warning}`);
   }
   const agentType = opts.agent ?? "all";
   const nextSteps = buildNextSteps(agentType);

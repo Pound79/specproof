@@ -18,8 +18,34 @@ const readOptional = (file: string, limit: number): string | undefined => {
   return readSmallTextFile(file, limit);
 };
 
-// 標準カタログの [plugins] 内で KMP の ID に対応するアクセサだけを採る。
-const readKmpAliases = (root: string, limit: number): Set<string> => {
+/** plugins ブロックで探す plugin。ids は文字列で書く id、direct は 1 つの宣言の先頭に当てる。 */
+interface PluginTarget {
+  ids: readonly string[];
+  /** 字句解析で残す文字列（ids と、kotlin("multiplatform") のような短縮形の引数）。 */
+  keep: ReadonlySet<string>;
+  direct: RegExp;
+  /** plugins ブロックの外で適用する書き方（apply plugin: "..."）。 */
+  legacyApply?: RegExp;
+}
+
+const KMP: PluginTarget = {
+  ids: ["org.jetbrains.kotlin.multiplatform"],
+  keep: new Set(["org.jetbrains.kotlin.multiplatform", "multiplatform"]),
+  direct:
+    /^(?:kotlin\s*\(\s*"multiplatform"\s*\)|id\s*(?:\(\s*)?"org\.jetbrains\.kotlin\.multiplatform")/,
+};
+
+const ANDROID_IDS = ["com.android.application", "com.android.library"];
+const ANDROID: PluginTarget = {
+  ids: ANDROID_IDS,
+  keep: new Set(ANDROID_IDS),
+  direct: /^id\s*(?:\(\s*)?"com\.android\.(?:application|library)"/,
+  legacyApply:
+    /^[ \t]*apply\s*(?:\(\s*plugin\s*=|plugin\s*:)\s*"com\.android\.(?:application|library)"/m,
+};
+
+// 標準カタログの [plugins] 内で、対象の ID に対応するアクセサだけを採る。
+const readAliases = (root: string, limit: number, ids: readonly string[]): Set<string> => {
   const gradle = directory(root, "gradle");
   const catalog = gradle && readOptional(path.join(gradle, "libs.versions.toml"), limit);
   const aliases = new Set<string>();
@@ -30,10 +56,9 @@ const readKmpAliases = (root: string, limit: number): Set<string> => {
     if (!inPlugins) continue;
     const entry = /^([\w.-]+)\s*=\s*(.+)$/.exec(source);
     if (!entry) continue;
-    if (
-      /(?:^\{\s*|,\s*)id\s*=\s*["']org\.jetbrains\.kotlin\.multiplatform["']/.test(entry[2]) ||
-      /^["']org\.jetbrains\.kotlin\.multiplatform:[^"']+["']$/.test(entry[2])
-    ) {
+    const table = /(?:^\{\s*|,\s*)id\s*=\s*["']([^"']+)["']/.exec(entry[2])?.[1];
+    const shorthand = /^["']([^"':]+):[^"']+["']$/.exec(entry[2])?.[1];
+    if (ids.includes(table ?? "") || ids.includes(shorthand ?? "")) {
       aliases.add(entry[1].replace(/[-_]/g, "."));
     }
   }
@@ -60,7 +85,7 @@ const blockCommentEnd = (script: string, start: number, nested: boolean): number
 
 // コメントと文字列を一度だけ読み、プラグイン名の文字列だけを残す。
 // バージョン補間の波括弧や、文字列中の plugins ブロックが構文に見えないようにする。
-const gradleCode = (script: string, nestedComments: boolean): string => {
+const gradleCode = (script: string, nestedComments: boolean, keep: ReadonlySet<string>): string => {
   const lexeme = /\/\/[^\r\n]*|\/\*|"""|'''|["']/g;
   const code: string[] = [];
   let cursor = 0;
@@ -85,12 +110,7 @@ const gradleCode = (script: string, nestedComments: boolean): string => {
       }
     }
     const value = script.slice(token.index + delimiter.length, cursor - delimiter.length);
-    code.push(
-      delimiter.length === 1 &&
-        (value === "org.jetbrains.kotlin.multiplatform" || value === "multiplatform")
-        ? `"${value}"`
-        : '""',
-    );
+    code.push(delimiter.length === 1 && keep.has(value) ? `"${value}"` : '""');
     lexeme.lastIndex = cursor;
   }
   return code.join("") + script.slice(cursor);
@@ -117,14 +137,14 @@ function* pluginStatements(body: string): Generator<string> {
 }
 
 // settings は実行せず、plugins ブロック内に適用される宣言だけを手掛かりにする。
-const usesKmpPlugin = (
+const usesPlugin = (
   script: string,
   kotlinScript: boolean,
   aliases: () => Set<string>,
+  { keep, direct, legacyApply }: PluginTarget,
 ): boolean => {
-  const source = gradleCode(script, kotlinScript);
-  const direct =
-    /^(?:kotlin\s*\(\s*"multiplatform"\s*\)|id\s*(?:\(\s*)?"org\.jetbrains\.kotlin\.multiplatform")/;
+  const source = gradleCode(script, kotlinScript, keep);
+  if (legacyApply?.test(source)) return true;
   for (const block of source.matchAll(/^[ \t]*plugins\s*\{([^{}]*)\}/gm)) {
     for (const statement of pluginStatements(block[1])) {
       if (/\bapply\s*(?:\(\s*)?false\b/.test(statement)) continue;
@@ -136,13 +156,19 @@ const usesKmpPlugin = (
   return false;
 };
 
-/** 固定の Gradle ルートとモジュールだけを読み、設定・ビルドは実行しない。 */
-export const findKmpBuild = (root: string, limit: number): string | undefined => {
-  for (const rootName of KMP_ROOTS) {
+// 固定の Gradle ルートとモジュールだけを読み、設定・ビルドは実行しない。
+const findPluginBuild = (
+  root: string,
+  limit: number,
+  target: PluginTarget,
+  roots: readonly string[],
+  modules: readonly string[],
+): string | undefined => {
+  for (const rootName of roots) {
     const project = directory(root, rootName);
     if (!project) continue;
     let aliases: Set<string> | undefined;
-    for (const moduleName of MODULES) {
+    for (const moduleName of modules) {
       const moduleDir = directory(project, moduleName);
       if (!moduleDir) continue;
       for (const name of BUILD_FILES) {
@@ -150,9 +176,8 @@ export const findKmpBuild = (root: string, limit: number): string | undefined =>
         const script = readOptional(file, limit);
         if (!script) continue;
         const kotlinScript = name.endsWith(".kts");
-        if (
-          usesKmpPlugin(script, kotlinScript, () => (aliases ??= readKmpAliases(project, limit)))
-        ) {
+        const catalog = () => (aliases ??= readAliases(project, limit, target.ids));
+        if (usesPlugin(script, kotlinScript, catalog, target)) {
           return path.relative(root, file).split(path.sep).join("/");
         }
       }
@@ -160,3 +185,14 @@ export const findKmpBuild = (root: string, limit: number): string | undefined =>
   }
   return undefined;
 };
+
+/** Kotlin Multiplatform の plugin を適用しているビルドファイル（リポジトリ相対）。 */
+export const findKmpBuild = (root: string, limit: number): string | undefined =>
+  findPluginBuild(root, limit, KMP, KMP_ROOTS, MODULES);
+
+/**
+ * Android の application / library plugin を適用しているビルドファイル。ルートの build.gradle が
+ * JVM の web backend ではなく Android アプリのものかを見分けるために使う。
+ */
+export const findAndroidBuild = (root: string, limit: number): string | undefined =>
+  findPluginBuild(root, limit, ANDROID, [""], ["", "app"]);

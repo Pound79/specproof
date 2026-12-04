@@ -43,3 +43,16 @@ test("init の対応オプションを保持する", () => {
 test("単一ハイフンで始まる配置先を値として受け付ける", () => {
   assert.deepEqual(parseFlags(["--dir", "-e2e"], "init"), { dir: "-e2e" });
 });
+
+// 値を取るオプションを重ねると、どちらを採ったかが出力から分からない（後ろの値が黙って勝つ）。
+for (const option of ["--adapter", "--dir", "--agent"]) {
+  test(`${option} の重複を黙って後勝ちにせず拒否する`, () => {
+    assert.throws(
+      () => parseFlags([option, "first", option, "second"], "init"),
+      new RegExp(`${option} is given more than once`),
+    );
+  });
+}
+test("真偽のオプションは重ねても結果が同じなので受け付ける", () => {
+  assert.deepEqual(parseFlags(["--force", "--force"], "init"), { force: true });
+});

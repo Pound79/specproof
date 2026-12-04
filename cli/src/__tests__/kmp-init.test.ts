@@ -91,6 +91,65 @@ for (const [file, script] of [
     }));
 }
 
+// build.gradle は JVM の web backend の手掛かりだが、Android アプリの build.gradle でもある。
+// Android 単体に合う adapter は無いので、Playwright を黙って選ばずに明示を求める。
+const ANDROID_CATALOG =
+  '[plugins]\nandroid-application = { id = "com.android.application", version = "8.5.0" }\n';
+for (const [name, files] of [
+  [
+    "plugins ブロック（Groovy）",
+    {
+      "build.gradle": "plugins {\n  id 'com.android.application' version '8.5.0' apply false\n}\n",
+      "app/build.gradle": "plugins {\n  id 'com.android.application'\n}\nandroid { }\n",
+    },
+  ],
+  [
+    "apply plugin（Groovy）",
+    {
+      "build.gradle":
+        "buildscript { dependencies { classpath 'com.android.tools.build:gradle:8.5.0' } }\n",
+      "app/build.gradle": "apply plugin: 'com.android.application'\nandroid { }\n",
+    },
+  ],
+  ["library をルートに適用", { "build.gradle": 'plugins {\n  id "com.android.library"\n}\n' }],
+  [
+    "バージョンカタログの alias（kts と Groovy の混在）",
+    {
+      "build.gradle": "// root\n",
+      "gradle/libs.versions.toml": ANDROID_CATALOG,
+      "app/build.gradle.kts": "plugins {\n  alias(libs.plugins.android.application)\n}\n",
+    },
+  ],
+] as const) {
+  test(`KMP でない Android は Playwright を選ばず、adapter の明示を求める: ${name}`, () =>
+    fixture((root) => {
+      for (const [file, text] of Object.entries(files)) write(root, file, text);
+      assert.deepEqual(candidates(root), []);
+      const result = invoke(root, "init", "--adapter", "auto");
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Could not detect a supported framework/);
+      assert.match(result.stderr, /Android app without Kotlin Multiplatform/);
+      assert.equal(existsSync(path.join(root, "e2e")), false);
+    }));
+}
+
+test("Android の plugin を適用していない Gradle は、従来どおり web backend と読む", () =>
+  fixture((root) => {
+    write(
+      root,
+      "build.gradle",
+      "// id 'com.android.application'\nplugins {\n  id 'java'\n  id 'com.android.application' apply false\n}\ndef note = \"apply plugin: 'com.android.application'\"\n",
+    );
+    assert.deepEqual(candidates(root), ["playwright"]);
+  }));
+
+test("Android と web の両方があるリポジトリは、web の手掛かりで Playwright を選べる", () =>
+  fixture((root) => {
+    write(root, "build.gradle", "plugins {\n  id 'com.android.application'\n}\n");
+    write(root, "package.json", JSON.stringify({ dependencies: { react: "19.0.0" } }));
+    assert.deepEqual(candidates(root), ["playwright"]);
+  }));
+
 test("未使用のカタログ・コメント・JVM Gradle は KMP を選ばない", () =>
   fixture((root) => {
     write(root, "gradle/libs.versions.toml", catalog);
