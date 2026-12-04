@@ -2,8 +2,8 @@ import { findFeatureFiles } from "./feature-files.js";
 import { uniqueFeatureTargets } from "./feature-identity.js";
 import path from "node:path";
 import {
-  computeFileHash,
-  computeHeadingSectionHash,
+  computeFileHashReporting,
+  computeHeadingSectionHashReporting,
   containsDraftMarker,
   DRAFT_MARKER,
   FILE_MISSING,
@@ -129,7 +129,7 @@ const checkLink = async (
     link.spec.map(async (ref): Promise<CheckedRef & { path: string }> => {
       let invalidUtf8 = false;
       const currentHash = await runLimited(() =>
-        computeHeadingSectionHash(
+        computeHeadingSectionHashReporting(
           resolveWithinRoot(repoRoot, ref.path),
           ref.heading,
           ref.headingLevel,
@@ -165,7 +165,7 @@ const checkLink = async (
     ].map(async ({ ref, side }): Promise<CheckedRef & { path: string }> => {
       let invalidUtf8 = false;
       const currentHash = await runLimited(() =>
-        computeFileHash(resolveWithinRoot(repoRoot, ref.path), () => {
+        computeFileHashReporting(resolveWithinRoot(repoRoot, ref.path), () => {
           invalidUtf8 = true;
         }),
       );

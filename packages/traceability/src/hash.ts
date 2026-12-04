@@ -91,11 +91,21 @@ export const normalizeSourceContent = (content: string): string => normalizeCont
 /** computeFileHash と同じ hash を、正規化済みの中身から計算する。 */
 export const hashFileContent = (content: string): string => sha256(content);
 
-export const computeFileHash = async (
+/**
+ * computeFileHash と同じ hash を返し、中身が UTF-8 として読めなければ onInvalidUtf8 を呼ぶ。
+ * パッケージの内部用（check が警告にする）。公開の computeFileHash は 1 引数のまま保つ。引数を
+ * 足すと、`paths.map(computeFileHash)` と書いた利用者のコードが型検査を通らなくなる。
+ */
+export const computeFileHashReporting = async (
   absPath: string,
-  onInvalidUtf8?: OnInvalidUtf8,
+  onInvalidUtf8: OnInvalidUtf8,
 ): Promise<string> => {
   const content = await readFileOrNull(absPath, onInvalidUtf8);
+  return content === null ? FILE_MISSING : sha256(content);
+};
+
+export const computeFileHash = async (absPath: string): Promise<string> => {
+  const content = await readFileOrNull(absPath);
   return content === null ? FILE_MISSING : sha256(content);
 };
 
@@ -167,11 +177,27 @@ export const listHeadings = (content: string, level: number) =>
 // one delimiter (``` or ~~~, run length N) is closed only by a bare run of the
 // SAME character of length >= N. A single continuous scan keeps the fence state
 // intact across the heading, avoiding any reset hazard.
-export const computeHeadingSectionHash = async (
+export const computeHeadingSectionHash = (
   absPath: string,
   heading: string,
   level = 2,
   /** エラー文に添える、この参照を登録したリンクの id。 */
+  linkId?: string,
+): Promise<string> => headingSectionHash(absPath, heading, level, linkId);
+
+/** computeHeadingSectionHash と同じ hash を返し、UTF-8 として読めなければ onInvalidUtf8 を呼ぶ。内部用。 */
+export const computeHeadingSectionHashReporting = (
+  absPath: string,
+  heading: string,
+  level: number | undefined,
+  linkId: string | undefined,
+  onInvalidUtf8: OnInvalidUtf8,
+): Promise<string> => headingSectionHash(absPath, heading, level ?? 2, linkId, onInvalidUtf8);
+
+const headingSectionHash = async (
+  absPath: string,
+  heading: string,
+  level: number,
   linkId?: string,
   onInvalidUtf8?: OnInvalidUtf8,
 ): Promise<string> => {

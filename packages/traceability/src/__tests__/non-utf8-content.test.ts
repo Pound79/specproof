@@ -110,11 +110,11 @@ describe("UTF-8 として読めない登録ファイル", () => {
     );
   });
 
-  test("関数でない第 2 引数（map に直接渡したときの添字）では、検出の通知を呼ばない", async () => {
+  test("公開の computeFileHash は 1 引数のままで、map に直接渡せる（型検査と実行の両方）", async () => {
     write("src/a.bin", "x", SJIS_A, "\n");
     const files = [path.join(root, "src/a.bin")];
     const direct = await computeFileHash(files[0]);
-    assert.deepEqual(await Promise.all(files.map(computeFileHash as never)), [direct]);
+    assert.deepEqual(await Promise.all(files.map(computeFileHash)), [direct]);
   });
 
   test("同じファイルを複数の参照が登録していても 1 件にまとめ、最初のリンクを添える", async () => {
@@ -161,5 +161,19 @@ describe("UTF-8 として読めない登録ファイル", () => {
     assert.equal(isCheckFailure(report, true), true);
     assert.equal(isCheckFailure(report, false), false);
     assert.equal(warningGroup("non-utf8-content"), "fix");
+  });
+});
+
+// 公開の関数に引数を足すと、コールバックとして渡している利用者のコードが型検査を通らなくなる。
+// 引数の数を固定し、通知つきの版は内部の別関数に分ける。
+describe("公開の hash 関数のシグネチャ", () => {
+  test("computeFileHash は 1 引数、computeHeadingSectionHash は 4 引数までを受け取る", () => {
+    assert.equal(computeFileHash.length, 1);
+    // 引数が増えていれば、下の 2 行は型エラーにならず、@ts-expect-error が型検査を落とす。
+    // @ts-expect-error computeFileHash は 2 つ目の引数を受け取らない
+    const fileArity: Parameters<typeof computeFileHash>["length"] = 2;
+    // @ts-expect-error computeHeadingSectionHash は 5 つ目の引数を受け取らない
+    const sectionArity: Parameters<typeof computeHeadingSectionHash>["length"] = 5;
+    assert.deepEqual([fileArity, sectionArity], [2, 5]);
   });
 });
