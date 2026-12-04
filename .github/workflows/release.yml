@@ -16,6 +16,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Full history and origin/main, for the ancestry check below. The
+          # default depth of 1 has neither.
+          fetch-depth: 0
+      # Publish only what is on main. A `v*` tag can be pushed on any commit (a
+      # branch that was never merged, a commit that exists only locally), and
+      # this workflow publishes whatever the tag points at. A missing
+      # origin/main ref also fails here rather than being read as "on main".
+      - name: Verify the tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+            echo "::error::tag $GITHUB_REF_NAME ($GITHUB_SHA) is not on origin/main — refusing to publish"
+            exit 1
+          fi
       # Must run before any publish step: npm publish can't be undone, so a
       # tag/package-version mismatch (e.g. a manual `v0.3.1` push while
       # cli/package.json still says the unpublished `0.3.0`) has to fail

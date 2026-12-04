@@ -27,11 +27,13 @@ scripts/release.sh <version> [--yes] [--skip-checks] [--allow-empty-changelog] [
 
 スクリプトは検査を実行し、対象ファイルを退避してから版、CHANGELOG の見出し・比較リンクを更新します。全 workspace と lock entry が指定版に一致することを確かめます。既に同版の未公開候補でも実行でき、その場合は lockfile の差分がなくても構いません。確認を拒否するか更新に失敗した場合は対象ファイルと stage を復元します。並行して stage された無関係なファイルはリリースコミットに含めません。
 
+リリースコミットを作った後でタグの作成や push に失敗した場合は、ファイルを復元しません（変更は既にコミットにあります）。スクリプトは残った状態と続きのコマンドを表示するので、同じ版でスクリプトを再実行せず、表示された `git tag` と `git push --atomic` を実行します。CHANGELOG に同じ版の見出しが既にある場合と、origin のタグを確認できない場合（ネットワークや資格情報の失敗）は、何も変更せずに止まります。ローカルの `main` に `origin/main` に無いコミットがある場合も止まります。push はローカルの `main` をそのまま送るので、そのコミットは PR も CI も通らずに公開されるためです。PR で取り込むか取り除いてから、実行し直します。
+
 承諾後、`chore: release vX.Y.Z` のコミットとタグを作り、`main` とタグを一度の `git push --atomic` で送ります。タグの push により公開が始まります。同版候補の受理は公開許可を代替しません。差分だけを準備するフラグはありません。公開対象のコミットが変わったら、最終 SHA で版・検査・tarball・空の導入先での動作を改めて確認します。
 
 ## 公開ワークフロー
 
-[Release ワークフロー](.github/workflows/release.yml)は `v*` タグで起動し、タグと `cli/package.json` の版を照合します。npm に公開する版は各パッケージの manifest から決まり、既に公開済みの版は飛ばします。
+[Release ワークフロー](.github/workflows/release.yml)は `v*` タグで起動し、タグと `cli/package.json` の版を照合します。続けて、タグの指すコミットが `origin/main` に載っていることを確かめ、載っていなければ依存を入れる前に失敗します。merge されていない branch や手元だけのコミットに付けた `v*` タグは公開しません。これは付け間違いを防ぐ検査で、タグを push できる人に対する境界ではありません。実行されるのはタグの指すコミットにあるワークフローなので、この検査が入る前のコミットや、検査を消したコミットに付けたタグは検査されません。`v*` タグを作れる人は、リポジトリの ruleset で制限します。npm に公開する版は各パッケージの manifest から決まり、既に公開済みの版は飛ばします。
 
 1. **build** は `npm ci --ignore-scripts`、ビルド、テスト、両パッケージの `npm pack` を行い、tarball を `npm-tarballs` として渡します。このジョブは OIDC の公開資格情報を発行できません。
 2. **publish** は期待する2つの tarball を検査し、`id-token: write` を使って `npm publish <tarball> --provenance` を実行します。依存をインストールせず、パッケージのスクリプトも実行しません。来歴はビルドの正しさを証明しないため、入力とビルド工程のレビューも必要です。公開する npm の pacote と同じ cache を使って manifest を取り出し、チェックアウトした `package.json` とバイト単位で照合します。`.git` を含む tarball は拒否します。npm が README 等から導く一部の値を除き、npm が解釈した manifest も一致させます。`binding.gyp`、`server.js`、`AUTHORS` からの暗黙の変更や、ビルド時の `publishConfig`・タグ・スクリプトの差し替えを防ぐためです。
