@@ -11,8 +11,13 @@ import { neutralizeWorkflowCommands } from "../output.js";
 // `##[name]` をワークフローコマンドとして読む。link id・見出し・パスは PR の作者が書けるので、
 // CLI の出力のどの行にもその形を残さない。
 // 判定器は実装と独立に、ランナー（.NET の char.IsWhiteSpace）の空白の集合で行頭を詰める。
-const DOTNET_WHITESPACE =
-  /^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*/u;
+// 集合は実装（output.ts）から写さず、.NET の定義（Unicode の区切り文字 Zs / Zl / Zp と、
+// U+0009〜U+000D・U+0085）から作る。写すと、実装と同じ文字を落としても気付けない。
+// U+001C〜U+001F は Java などでは空白だが、.NET の char.IsWhiteSpace では空白でない。
+const DOTNET_WHITESPACE_CLASS = "\\p{Zs}\\p{Zl}\\p{Zp}\\u0009-\\u000d\\u0085";
+const isDotnetWhitespace = (char: string): boolean =>
+  new RegExp(`^[${DOTNET_WHITESPACE_CLASS}]$`, "u").test(char);
+const DOTNET_WHITESPACE = new RegExp(`^[${DOTNET_WHITESPACE_CLASS}]*`, "u");
 const isCommandLine = (line: string): boolean =>
   line.includes("##[") || line.replace(DOTNET_WHITESPACE, "").startsWith("::");
 
@@ -198,6 +203,19 @@ test("neutralizeWorkflowCommands は行ごとに `##[` と行頭の `::` を崩�
   // JS の trimStart は U+0085 を詰めないが、ランナーは詰める。
   assert.equal(neutralizeWorkflowCommands("\u0085::x"), "\u0085?:x");
   assert.ok(!isCommandLine(neutralizeWorkflowCommands("\u3000\u0085::x")));
+});
+
+test("ランナーが行頭で詰めるどの空白の後ろでも、`::` をコマンドにさせない", () => {
+  const missed: string[] = [];
+  for (let code = 0; code <= 0xffff; code += 1) {
+    const char = String.fromCharCode(code);
+    if (!isDotnetWhitespace(char)) continue;
+    const output = neutralizeWorkflowCommands(`${char}::error::x`);
+    if (output.split(/\r\n|\r|\n/).some(isCommandLine)) {
+      missed.push(`U+${code.toString(16).toUpperCase().padStart(4, "0")}`);
+    }
+  }
+  assert.deepEqual(missed, []);
 });
 
 // 設定ファイルのキーは PR の作者が書ける。unknown-config-key の警告に出すキーも出口を通し、

@@ -71,7 +71,11 @@ for (const adapter of ["playwright", "flutter", "kmp"]) {
 
 test("警告の JSON 仕様に未実装の heading フィールドを載せない", () => {
   const doc = read("docs/methodology.md");
-  const warningExample = doc.slice(doc.indexOf('"warnings": ['), doc.indexOf('"bothSidesChanged":'));
+  // 目印が無いと切り出しが空になり、下の否定の検査が何も見ずに通る。
+  const from = doc.indexOf('"warnings": [');
+  const to = doc.indexOf('"bothSidesChanged":', from);
+  assert.ok(from >= 0 && to > from, "警告の JSON の例が見つからない");
+  const warningExample = doc.slice(from, to);
   assert.doesNotMatch(warningExample, /"heading"\s*:/);
 });
 

@@ -79,7 +79,7 @@ Feature に付けた `@fixme` は配下の全シナリオを disallowed と数�
 phase/verification は `effectiveStateTags` を使用します。
 表示は domain ごとと TOTAL の 1 行ずつ（`N conditions / C cases; phase: ...; verification: ...;
 out-of-scope O`）で、続けて `@red-contract` の残数、使えないタグが残っていれば `tags that switch scenarios off (@fixme / @skip / @fail) remaining: N` で始まる行を表示します。scanner は同梱 adapter の英語・日本語に対応し、閉じていない docstring と、それ以外の言語を
-`# language:` で指定した feature は失敗させます。ファイルの言語は Feature 行のキーワードで決め、
+`# language:` で指定した feature は失敗させます。言語の指定が無くても、本文があるのに Feature 行もシナリオも読めない feature（英語・日本語以外のキーワードで書いたもの）は、0 件として通さず失敗させます（標準の Gherkin の規則で読む Playwright・KMP の場合）。ファイルの言語は Feature 行のキーワードで決め、
 その言語のキーワードだけを要素と step として読みます（runner も自分の言語で Feature 行を読めた
 ときだけ解析するため）。Cucumber Android を使う既存の Kotlin Multiplatform の suite では
 `adapter: kmp` を指定します。Rule からのタグ継承を含めて標準 Gherkin の規則で読みます。
@@ -106,6 +106,7 @@ Dart の gherkin が 1 つのタグとして読む空白を含むタグ（`@out-
 | `features-dir-unset` | 設定ファイルに feature の探索先が指定されていない。設定ファイル自体がない場合は出ない。 |
 | `features-dir-missing` | 設定した探索先が存在しない、またはディレクトリではない。 |
 | `unknown-config-key` | エンジン・skill・テンプレートのどれも読まない設定名。値を出さずキーの経路を示す。 |
+| `non-utf8-content` | 登録した仕様・実装・feature のファイルが UTF-8 として読めない。読めないバイトだけの書き換えはハッシュに現れず、drift として検出できない。 |
 | `unregistered-spec-heading` | 登録済みの仕様ファイルに、同じ深さの未登録見出しがある。 |
 | `unregistered-impl` | `layout.implGlobs` に該当する実装がどのリンクにも登録されていない。 |
 | `duplicate-heading` | 同一ファイルの同じ深さに同名の見出しがあり、登録参照の節を一意に決められない。 |
@@ -119,6 +120,8 @@ Dart の gherkin が 1 つのタグとして読む空白を含むタグ（`@out-
 | `spec-source-unresolved` | 取り込み元ディレクトリはあるが、リポジトリ、ref、記録済みコミット等を確認できない。 |
 
 `unregistered-impl` と `unregistered-spec-heading` はそれぞれ `strictUnregisteredImpl`、`strictUnregisteredSpecHeadings` を有効にすると strict で失敗する。探索対象の粒度や、仕様と同居する用語集・改訂履歴で件数が増えやすいため、既定は参考扱い。実装 glob がなければ実装の探索はしない。
+
+`non-utf8-content` は strict で失敗する。ハッシュは中身を UTF-8 として読んだ文字列から計算し、読めないバイトはどれも同じ置換文字になるので、UTF-8 でない登録ファイル（Shift_JIS の文書、`impl` に登録したバイナリ）は drift にならずに書き換えられる。該当するファイルは UTF-8 に変換するか、登録をやめて別の方法で変更をレビューする。strict を付けない実行は、警告を出して成功する。
 
 `strictFeatureLint` は `missing-then`、`step-order`、`duplicate-scenario-name`、`duplicate-scenario` を strict 失敗にする。矛盾候補と取り込み元の警告は有効化後も人の判断に委ねる。Outline と Examples 付きシナリオは重複・矛盾の比較から外す。`*` や「かつ」だけで種類を決められないときは順序・確認有無の検査をせず、対象外シナリオは確認がなくてもよい。
 
@@ -357,7 +360,12 @@ git に渡す制限は [security-model](https://github.com/Pound79/specproof/blo
 `\u0023#[`）と書く。`--github-annotations` が出す `::warning` だけが意図したコマンドになる。
 
 `layout.implGlobs` は `*` / `**` に加えてリテラルのファイルパスと先頭 `./` を受け付ける。
-`?` はワイルドカードではなく文字として扱う。
+`?` はワイルドカードではなく文字として扱う。どのファイルにも一致しない形のパターン（空のセグメント
+＝先頭・末尾の `/` や `//`、`.`・`..` のセグメント、バックスラッシュ、前後の空白）は、
+`layout.implGlobs` と `layout.implExcludeGlobs` のどちらでも設定エラーにする。
+値を取るオプションは、重ねて指定できる `--link-id` と `--spec-ref` を除き、2 回指定すると失敗する。
+`specproof-list` の候補名は、ファイル名から `--candidate-suffix` を除いた残りから作る
+（`company_data_page.dart` は `company-data`）。
 `specproof-update` は変更ゼロなら保存せず、変更した hash だけを原子的に保存する。
 コメント・書式を保持し、検出した同時編集や安全に更新できない YAML alias はエラーにする。
 

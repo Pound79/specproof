@@ -260,7 +260,10 @@ hashes, `specproof.config.yaml` and the workflow itself, so the check alone does
 stop drift. Make it a required status check in your branch protection, and protect
 `specproof.config.yaml` / `specproof.config.yml`, `traceability.yaml`, `.npmrc` and
 `.github/workflows/` with CODEOWNERS. The workflow fails when the config file is
-missing. See [what the drift gate does not guarantee](https://github.com/Pound79/specproof/blob/main/docs/security-model_en.md#protecting-the-drift-gate).
+missing. The sample `features/example.feature` is not registered in
+`traceability.yaml`, so the check fails with `unregistered-feature` right after
+`specproof init`. Register the feature in a link, or delete the sample, in your
+first pull request. See [what the drift gate does not guarantee](https://github.com/Pound79/specproof/blob/main/docs/security-model_en.md#protecting-the-drift-gate).
 
 ---
 

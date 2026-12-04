@@ -50,6 +50,8 @@ for (const [signal, status] of [["INT", 130], ["TERM", 143]]) {
         writeFileSync(path.join(dir, "release.txt"), "before\n");
         const script = `set -euo pipefail
 RELEASE_FILES=(release.txt)
+VERSION=0.3.0
+TAG=v0.3.0
 ${cleanup}
 cp -p release.txt "$SNAP_DIR/release.txt"
 echo "$SNAP_DIR" > snapshot-path.txt
@@ -72,6 +74,9 @@ echo continued > continued.txt
         assert.equal(readFileSync(path.join(dir, "release.txt"), "utf8"), finalized ? "changed\n" : "before\n");
         if (finalized) assert.equal(existsSync(gitCalls), false);
         else assert.equal(readFileSync(gitCalls, "utf8"), expectedGitCalls);
+        // commit の後で止まったときだけ、残った状態と続きのコマンドを示す（終了コードは変えない）。
+        if (finalized) assert.match(result.stderr, /was not pushed[\s\S]*git tag -a v0\.3\.0 -m v0\.3\.0[\s\S]*git push --atomic origin main v0\.3\.0/);
+        else assert.doesNotMatch(result.stderr, /was not pushed/);
         assert.equal(readFileSync(index, "utf8"), "index fixture\n");
         assert.equal(existsSync(`${index}.lock`), false);
         const snapshot = readFileSync(path.join(dir, "snapshot-path.txt"), "utf8").trim();
@@ -101,6 +106,8 @@ for (const [first, status] of [["INT", 130], ["TERM", 143]]) {
         writeFileSync(path.join(dir, "release.txt"), "before\n");
         const script = `set -euo pipefail
 RELEASE_FILES=(release.txt)
+VERSION=0.3.0
+TAG=v0.3.0
 export SIGNAL_RELEASE_PID=$$
 ${cleanup}
 cp -p release.txt "$SNAP_DIR/release.txt"

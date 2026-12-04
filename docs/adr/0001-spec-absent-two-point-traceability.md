@@ -24,3 +24,10 @@ bdd-kit の中核は spec↔impl↔feature の 3 点トレーサビリティだ�
   現 methodology §4 ドリフト決定表は missing を欠陥扱いするため、ここは要改修。
 - 「3 点トリプル」は現実には「2 点ペア」へ縮退しうる。これを劣化でなく正規モードとして
   価値提案でも正直に語る。
+
+## 実装状況（2026-12-04 追記）
+
+- manifest は `spec: []` のリンクを受け付ける（impl か feature があれば `empty-link` にならない）。
+- `specproof-check` は spec の無いリンクを区別して報告しない（未実装）。「未アンカー」の明示は、
+  `specproof` skill がハンドオフレポートで行う。check に報告を足すときは、警告の種別を増やす変更として
+  同梱の workflow と README の警告一覧も更新する。

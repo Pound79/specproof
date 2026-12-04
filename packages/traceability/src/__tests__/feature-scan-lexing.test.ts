@@ -33,6 +33,24 @@ describe("# language: の扱い", () => {
     );
   });
 
+  // 宣言が無くても、読めるキーワードが 1 つも無い feature は 0 件に化ける（実装待ちが無いように見える）。
+  it.each([
+    ["fr", "Fonctionnalité: f\n  @red-contract\n  Scénario: a\n    Soit x\n"],
+    ["de", "@smoke\nFunktionalität: f\n\n  Szenario: a\n"],
+    ["説明文だけ", "これは feature ではない\n"],
+  ])("宣言の無い %s は 0 件にせず止める", (_name, text) => {
+    expect(() => parseScenarios(text)).toThrow(/No Feature line the scanner can read/);
+  });
+
+  it.each([
+    ["空", ""],
+    ["コメントとタグだけ", "# 後で書く\n@draft\n\n"],
+    ["Feature だけ", "Feature: f\n"],
+    ["Feature 行の無い断片", "Scenario: a\n  Given x\n"],
+  ])("%s の内容は従来どおり読む", (_name, text) => {
+    expect(() => parseScenarios(text)).not.toThrow();
+  });
+
   it("Feature より後のコメントは言語指定として扱わない", () => {
     const text = "Feature: f\n# language: fr\nScenario: a\n  Given x\n";
     expect(parseScenarios(text)).toHaveLength(1);

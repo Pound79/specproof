@@ -505,7 +505,7 @@ rm -rf -- "${STATE_DIR:?}/consumed"
 
 `traceability.yaml` は仕様・実装・feature の参照を結びます。`specproof-sync` と設定の `commands.traceabilityCheck` / `commands.traceabilityUpdate` で差分を確認し、裁定したリンクの基準値を更新します。
 
-`specproof init` は `.github/workflows/specproof-drift-check.yml` を生成し、各 PR で `specproof-check --strict` を実行します。設定ファイルが無い場合は失敗します。PR で manifest、設定、ワークフロー自体も変更できるため、ブランチ保護で検査を必須にし、CODEOWNERS で `specproof.config.yaml` / `specproof.config.yml`、`traceability.yaml`、`.npmrc`、`.github/workflows/` を保護します。[セキュリティモデル](https://github.com/Pound79/specproof/blob/main/docs/security-model.md#drift-のゲートが保証しないこと)
+`specproof init` は `.github/workflows/specproof-drift-check.yml` を生成し、各 PR で `specproof-check --strict` を実行します。設定ファイルが無い場合は失敗します。見本の `features/example.feature` は `traceability.yaml` に登録していないので、`specproof init` の直後はこの検査が `unregistered-feature` で失敗します。最初の PR で、feature をリンクに登録するか見本を削除します。PR で manifest、設定、ワークフロー自体も変更できるため、ブランチ保護で検査を必須にし、CODEOWNERS で `specproof.config.yaml` / `specproof.config.yml`、`traceability.yaml`、`.npmrc`、`.github/workflows/` を保護します。[セキュリティモデル](https://github.com/Pound79/specproof/blob/main/docs/security-model.md#drift-のゲートが保証しないこと)
 
 ## BDD の進め方
 

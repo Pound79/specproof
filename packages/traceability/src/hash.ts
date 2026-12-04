@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { readRegularFile } from "./bounded-read.js";
@@ -38,7 +39,8 @@ export const PENDING_HASH = "PENDING";
 const sha256 = (content: string): string =>
   createHash("sha256").update(content, "utf8").digest("hex");
 
-const BOM = "﻿";
+// 不可視文字を直に書くと、整形や貼り付けで落ちても差分で見えない（空文字列になり、BOM を除かなくなる）。
+const BOM = "\uFEFF";
 
 // Strips a leading UTF-8 BOM and normalizes CRLF to LF. Every content read in
 // this package funnels through readFileOrNull, so this is the single point
@@ -55,12 +57,24 @@ const normalizeContent = (content: string): string =>
 // 出るので、実行環境の配置が分かる絶対パスでなくファイル名だけにする。
 const MAX_SOURCE_BYTES = 8 * 1024 * 1024;
 
-export const readFileOrNull = async (absPath: string): Promise<string | null> => {
+/**
+ * 読んだ中身が UTF-8 として読めないときに呼ばれる。hash は文字列にしてから取るので、読めない
+ * バイトはどれも同じ置換文字（U+FFFD）になり、その部分だけの書き換えは hash に現れない。
+ * hash の取り方は manifest の契約なので変えず（ADR 0010）、呼び出し側が検出して知らせる。
+ */
+export type OnInvalidUtf8 = () => void;
+
+export const readFileOrNull = async (
+  absPath: string,
+  onInvalidUtf8?: OnInvalidUtf8,
+): Promise<string | null> => {
   try {
     const content = await readRegularFile(absPath, MAX_SOURCE_BYTES, {
       tooLarge: () => new Error(`${path.basename(absPath)}: file exceeds 8 MiB`),
       notRegular: () => new Error(`${path.basename(absPath)}: expected a regular file`),
     });
+    // 関数かどうかで判定する。paths.map(computeFileHash) のように渡されると、ここに配列の添字が入る。
+    if (typeof onInvalidUtf8 === "function" && !isUtf8(content)) onInvalidUtf8();
     return normalizeContent(content.toString("utf8"));
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
@@ -76,6 +90,19 @@ export const normalizeSourceContent = (content: string): string => normalizeCont
 
 /** computeFileHash と同じ hash を、正規化済みの中身から計算する。 */
 export const hashFileContent = (content: string): string => sha256(content);
+
+/**
+ * computeFileHash と同じ hash を返し、中身が UTF-8 として読めなければ onInvalidUtf8 を呼ぶ。
+ * パッケージの内部用（check が警告にする）。公開の computeFileHash は 1 引数のまま保つ。引数を
+ * 足すと、`paths.map(computeFileHash)` と書いた利用者のコードが型検査を通らなくなる。
+ */
+export const computeFileHashReporting = async (
+  absPath: string,
+  onInvalidUtf8: OnInvalidUtf8,
+): Promise<string> => {
+  const content = await readFileOrNull(absPath, onInvalidUtf8);
+  return content === null ? FILE_MISSING : sha256(content);
+};
 
 export const computeFileHash = async (absPath: string): Promise<string> => {
   const content = await readFileOrNull(absPath);
@@ -150,17 +177,34 @@ export const listHeadings = (content: string, level: number) =>
 // one delimiter (``` or ~~~, run length N) is closed only by a bare run of the
 // SAME character of length >= N. A single continuous scan keeps the fence state
 // intact across the heading, avoiding any reset hazard.
-export const computeHeadingSectionHash = async (
+export const computeHeadingSectionHash = (
   absPath: string,
   heading: string,
   level = 2,
   /** エラー文に添える、この参照を登録したリンクの id。 */
   linkId?: string,
+): Promise<string> => headingSectionHash(absPath, heading, level, linkId);
+
+/** computeHeadingSectionHash と同じ hash を返し、UTF-8 として読めなければ onInvalidUtf8 を呼ぶ。内部用。 */
+export const computeHeadingSectionHashReporting = (
+  absPath: string,
+  heading: string,
+  level: number | undefined,
+  linkId: string | undefined,
+  onInvalidUtf8: OnInvalidUtf8,
+): Promise<string> => headingSectionHash(absPath, heading, level ?? 2, linkId, onInvalidUtf8);
+
+const headingSectionHash = async (
+  absPath: string,
+  heading: string,
+  level: number,
+  linkId?: string,
+  onInvalidUtf8?: OnInvalidUtf8,
 ): Promise<string> => {
   if (!Number.isInteger(level) || level < 1 || level > 6) {
     throw new Error(`computeHeadingSectionHash: level must be an integer in 1-6 (got ${level})`);
   }
-  const content = await readFileOrNull(absPath);
+  const content = await readFileOrNull(absPath, onInvalidUtf8);
   if (content === null) {
     return FILE_MISSING;
   }

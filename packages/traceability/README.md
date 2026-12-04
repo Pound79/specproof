@@ -138,6 +138,7 @@ failing unless `--strict` is passed:
 | `features-dir-unset` | a config file exists but sets no `layout.featuresDir`, so `.feature` files that no link registers are not scanned (no warning when there is no config file) |
 | `features-dir-missing` | `featuresDir` is set but is not an existing directory, so `.feature` files that no link registers are not scanned |
 | `unknown-config-key` | `specproof.config.yaml` has a key that no consumer (this engine, the skills, the templates) reads, such as a misspelt `layout.featureDir`; the message names the key path, never its value (rule: [configuration reference](https://github.com/Pound79/specproof/blob/main/docs/config-schema_en.md#unknown-keys)) |
+| `non-utf8-content` | a registered spec, implementation or feature file is not valid UTF-8, so a change to the bytes that cannot be decoded does not change its hash and is not reported as drift |
 | `unregistered-spec-heading` | a heading in an already-referenced spec file that no link registers |
 | `unregistered-impl` | a file matching `layout.implGlobs` that no link's `impl[]` registers |
 | `duplicate-heading` | a registered heading appears more than once in its spec file, making the section hash ambiguous |
@@ -161,6 +162,13 @@ scan to already-registered spec files still isn't false-positive-free in
 practice — a real spec doc often mixes several domains' headings with
 intentionally-unlinked sections (revision history, glossary, non-behavioral
 notes) in one file.
+
+`non-utf8-content` fails under `--strict`. Hashes are computed from the content
+decoded as UTF-8, and every byte that cannot be decoded becomes the same
+replacement character, so a registered file that is not UTF-8 (a Shift_JIS
+document, a binary registered under `impl`) can change without drift. Convert
+such a file to UTF-8, or stop registering it and review its changes another
+way. A run without `--strict` reports the warning and still passes.
 
 `missing-then`, `step-order`, `duplicate-scenario-name` and `duplicate-scenario`
 do **not** fail under `--strict` by default; set `strictFeatureLint: true` to opt in, so existing suites keep
@@ -381,7 +389,7 @@ methodology, config schema, and the adapter contract.
 
 `--root <dir>` overrides root discovery. By default, walk up from cwd to the nearest config (`specproof.config.yaml` or `.yml`) or `traceability.yaml`. When a manifest alone is found, use the nearest ancestor config if its `layout.manifest` resolves to that manifest (e.g. running from `e2e/`). Neither the walk up from cwd nor this search for the owning config goes above the first directory that has a `.git` entry (the file used by a worktree or submodule counts too). If this directory has no marker, discovery verifies that Git recognizes it as the root of this working tree. A broken `.git`, a bare repository or a different working tree causes an error. Inherited `GIT_DIR` or `GIT_WORK_TREE` cannot select a different root at this boundary. If no ancestor including cwd has a `.git` entry, discovery uses Git’s normal root resolution, including its environment. A config entry, including a broken link or legacy name, at the manifest or intervening level prevents passing it. If every reference file is missing, check reports `allReferencesMissing` and clears `bothSidesChanged`; verify the root and manifest.
 
-Resolve `--manifest <file>` relative to cwd and keep it under the root. `--candidate-suffix` includes the extension (e.g. `Page.ts`, `_page.dart`). GitHub annotations are written to stderr.
+Resolve `--manifest <file>` relative to cwd and keep it under the root. `--candidate-suffix` includes the extension (e.g. `Page.ts`, `_page.dart`); `specproof-list` suggests a domain name from the file name without that suffix (`company_data_page.dart` becomes `company-data`). An option that takes a value fails when given more than once, except `--link-id` and `--spec-ref`. GitHub annotations are written to stderr.
 
 With `--since-bless`, check searches the most recent 200 commits touching each drifted path for the newest commit matching its blessed hash. Spec references match the section. The entire operation has a shared budget of 2,000 Git calls and 60 seconds, with a diagnostic if truncated. The suggested diff uses the full commit ID and a top-level literal pathspec (`git diff <commit> -- ':(top,literal)<path>'`); paths unsuitable for a shell command are displayed as data. Uncommitted baselines, renames and shallow history can prevent a match. If the newest matching version has a section whose boundaries disagree with the v1 rules or cannot be determined, check stops searching for that reference. An older match cannot establish which version was blessed. Review the file history by hand. This can happen with HTML blocks, code fences, a lone carriage return or any of the ambiguous constructs described under [ATX headings](#atx-headings). Follow the physical file for repository-internal symbolic links, including linked parent directories.
 
@@ -399,7 +407,7 @@ When history is available, JSON adds `sinceBless: { commits: [{ commit, subject,
 
 Unknown arguments, wrong-command flags and missing values fail. Errors produce one stderr line, `<command> failed: <message>`, and exit 2. Newlines and controls become question marks. A YAML syntax error contains the line and column without quoting source content. `SPECPROOF_DEBUG=1` also prints unfiltered diagnostics and stack traces; leave it unset in public CI. Text and JSON logs guard against GitHub Actions workflow command interpretation: leading `::` becomes `?:` in text and `##[` becomes `#?[` (escaped in JSON without changing its decoded value). Only explicit `--github-annotations` produces intentional workflow commands.
 
-`layout.implGlobs` accepts literal files, leading `./` and wildcard `*` or `**`. A question mark is literal. CLI diagnostics are in English.
+`layout.implGlobs` accepts literal files, leading `./` and wildcard `*` or `**`. A question mark is literal. A pattern that is not a normalized repository-relative path is a configuration error in `layout.implGlobs` and `layout.implExcludeGlobs`, because it would silently match nothing: an empty path segment (a leading or trailing `/`, or `//`), a `.` or `..` segment, a backslash, or leading or trailing whitespace. A feature whose content has no Feature line or scenario the scanner can read (keywords of a language other than English or Japanese, without a `# language:` line) fails `specproof-check` and `specproof-stats` rather than counting as zero scenarios (adapters read with the standard Gherkin rules: Playwright and KMP). CLI diagnostics are in English.
 
 ## Compare CI target registration
 

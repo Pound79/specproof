@@ -67,6 +67,11 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 手元で checkout して `npm test` を実行するのと同じことで、この確認が見つけるのはコマンドや設定の
 差し替えだけである。
 
+リポジトリ・設定・manifest から取った値（パス、ブランチ名、取り込み元の名前、project 名など）をコマンドに
+入れるときは、人に渡すときも自分で実行するときも単一引用符で囲む。`'` や改行などシェルが解釈する文字を
+含む値はコマンドに入れず、値とともにユーザーに示して扱いを聞く。`-` で始まる値も、引用符で囲んでもオプションと
+して読まれるので同じく入れない。パスを渡すコマンドが `--` を受け付けるなら、パスは `--` の後ろに置く。
+
 ## 0. 設定の解決 / 未導入なら scaffold
 
 1. リポルートの `specproof.config.yaml` または `specproof.config.yml` を探す。
@@ -149,8 +154,9 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 - **(b) spec 骨子抽出（既定）**: AI は「見出し＋観測可能トピックの骨子」までを impl から起こし、
   中身の権威（なぜ・正しさ）は人間が確定 → `specproof-new-feature`。`impl→骨子→人間が著した spec`。
 - **(a) 2 点運用へ降格**: それも無理なら impl↔feature の 2 点トレーサビリティで正規運用。
-  `{{config:commands.traceabilityCheck}}` は spec 側を「未アンカー（spec 側 drift 未ガード）」と
-  明示報告する。詳細は ADR 0001。
+  この状態では spec 側の drift は検出されない。`{{config:commands.traceabilityCheck}}` は spec の無い
+  リンクを区別して報告しないので、ハンドオフレポート（§6）に「未アンカー（spec 側 drift 未ガード）」の
+  リンクを明記する。詳細は ADR 0001。
 
 ## 6. ハンドオフレポート（固定フォーマット・必ず出す）
 
@@ -196,7 +202,9 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
   それ以外の失敗は 1 件でもコミットを止める。`{{config:tags.slow}}` 未実行は明示。
 - 既存シナリオの状態タグ（`@draft` / `@red-contract` / `@human` / `@out-of-scope`）を付けたり外したり
   付け替えたりしない。変更は裁定（§6 の 3・4）として提案し、人が行う。
-- コミット / bless は人間。製品コードは `{{config:agents.securityReviewer}}` レビュー必須。
+- `specproof-implement` が実装した後のコミット / bless は人間。`specproof-sync`・`specproof-new-feature`・
+  `specproof-bootstrap` は、各 skill の裁定を経て自分が同期・追加したリンクだけを `--link-id` で更新する。
+  製品コードは `{{config:agents.securityReviewer}}` レビュー必須。
 
 ## 設定解決の境界
 

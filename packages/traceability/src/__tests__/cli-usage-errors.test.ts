@@ -32,6 +32,13 @@ for (const [name, args, message] of [
   ["update", ["--json"], "Unknown option or argument: --json"],
   ["list", ["--pages-dir"], "--pages-dir requires a value"],
   ["stats", ["--manifest", "--json"], "--manifest requires a value"],
+  ["check", ["--manifest", "a.yaml", "--manifest", "b.yaml"], "--manifest is given more than once"],
+  // 無いディレクトリは、実行環境の絶対パスを出さずに設定の値で知らせる。
+  [
+    "list",
+    ["--pages-dir", "src/missing"],
+    'pages directory "src/missing" (layout.pagesDir or --pages-dir) is not a directory in the repository',
+  ],
 ] as const) {
   test(`${name}: 引数の誤りはスタックを出さず 1 行で知らせる`, () => {
     const result = run(name, [...args]);

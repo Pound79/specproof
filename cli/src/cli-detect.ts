@@ -17,6 +17,9 @@ export async function runDetect(opts: DetectOptions): Promise<void> {
 
   if (result.candidates.length === 0) {
     console.log("No supported framework detected from the repository files.");
+    for (const item of result.unsupported ?? []) {
+      console.log(`Found: ${printable(item)} (no adapter covers it yet).`);
+    }
     console.log("Run: specproof init --adapter <playwright|flutter|kmp> to scaffold manually.");
     return;
   }

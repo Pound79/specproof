@@ -2,8 +2,8 @@ import { findFeatureFiles } from "./feature-files.js";
 import { uniqueFeatureTargets } from "./feature-identity.js";
 import path from "node:path";
 import {
-  computeFileHash,
-  computeHeadingSectionHash,
+  computeFileHashReporting,
+  computeHeadingSectionHashReporting,
   containsDraftMarker,
   DRAFT_MARKER,
   FILE_MISSING,
@@ -65,6 +65,7 @@ export interface DriftWarning {
     | "features-dir-unset"
     | "features-dir-missing"
     | "unknown-config-key"
+    | "non-utf8-content"
     | "spec-source-outdated"
     | "spec-source-unrecorded"
     | "spec-source-unresolved"
@@ -107,59 +108,116 @@ export interface DriftReport {
 const statusFor = (currentHash: string): DriftEntry["status"] =>
   isSentinel(currentHash) ? "missing" : "changed";
 
+interface CheckedRef {
+  entry: DriftEntry | null;
+  /** 参照のファイルが UTF-8 として読めなかった。 */
+  invalidUtf8: boolean;
+}
+
+interface CheckedLink {
+  entries: DriftEntry[];
+  /** UTF-8 として読めなかった参照のパス（manifest に書いたまま）。 */
+  nonUtf8Paths: string[];
+}
+
 const checkLink = async (
   link: TraceabilityLink,
   repoRoot: string,
   runLimited: RunTaskLimited,
-): Promise<DriftEntry[]> => {
-  const specEntries = await Promise.all(
-    link.spec.map(async (ref): Promise<DriftEntry | null> => {
+): Promise<CheckedLink> => {
+  const specRefs = await Promise.all(
+    link.spec.map(async (ref): Promise<CheckedRef & { path: string }> => {
+      let invalidUtf8 = false;
       const currentHash = await runLimited(() =>
-        computeHeadingSectionHash(
+        computeHeadingSectionHashReporting(
           resolveWithinRoot(repoRoot, ref.path),
           ref.heading,
           ref.headingLevel,
           link.id,
+          () => {
+            invalidUtf8 = true;
+          },
         ),
       );
       if (isClean(ref.hash, currentHash)) {
-        return null;
+        return { entry: null, invalidUtf8, path: ref.path };
       }
       return {
-        linkId: link.id,
-        side: "spec",
+        entry: {
+          linkId: link.id,
+          side: "spec",
+          path: ref.path,
+          heading: ref.heading,
+          storedHash: ref.hash,
+          currentHash,
+          status: statusFor(currentHash),
+        },
+        invalidUtf8,
         path: ref.path,
-        heading: ref.heading,
-        storedHash: ref.hash,
-        currentHash,
-        status: statusFor(currentHash),
       };
     }),
   );
 
-  const fileEntries = await Promise.all(
+  const fileRefs = await Promise.all(
     [
       ...link.impl.map((ref) => ({ ref, side: "impl" as const })),
       ...link.features.map((ref) => ({ ref, side: "feature" as const })),
-    ].map(async ({ ref, side }): Promise<DriftEntry | null> => {
+    ].map(async ({ ref, side }): Promise<CheckedRef & { path: string }> => {
+      let invalidUtf8 = false;
       const currentHash = await runLimited(() =>
-        computeFileHash(resolveWithinRoot(repoRoot, ref.path)),
+        computeFileHashReporting(resolveWithinRoot(repoRoot, ref.path), () => {
+          invalidUtf8 = true;
+        }),
       );
       if (isClean(ref.hash, currentHash)) {
-        return null;
+        return { entry: null, invalidUtf8, path: ref.path };
       }
       return {
-        linkId: link.id,
-        side,
+        entry: {
+          linkId: link.id,
+          side,
+          path: ref.path,
+          storedHash: ref.hash,
+          currentHash,
+          status: statusFor(currentHash),
+        },
+        invalidUtf8,
         path: ref.path,
-        storedHash: ref.hash,
-        currentHash,
-        status: statusFor(currentHash),
       };
     }),
   );
 
-  return [...specEntries, ...fileEntries].filter((entry): entry is DriftEntry => entry !== null);
+  const refs = [...specRefs, ...fileRefs];
+  return {
+    entries: refs.flatMap(({ entry }) => (entry === null ? [] : [entry])),
+    nonUtf8Paths: refs.filter(({ invalidUtf8 }) => invalidUtf8).map((ref) => ref.path),
+  };
+};
+
+// hash は中身を UTF-8 の文字列にしてから取るので、UTF-8 として読めないバイト（Shift_JIS の本文、
+// 画像などのバイナリ）だけの書き換えは hash に現れず、drift として検出できない。hash の取り方は
+// manifest の契約で変えられない（ADR 0010）ので、検出できないことを黙らせずに知らせる。
+// 同じファイルを複数の参照が登録していても 1 件にし、最初のリンクを添える。
+const nonUtf8ContentWarnings = (
+  links: readonly TraceabilityLink[],
+  checked: readonly CheckedLink[],
+): DriftWarning[] => {
+  const seen = new Set<string>();
+  return links.flatMap((link, index) =>
+    checked[index].nonUtf8Paths.flatMap((refPath): DriftWarning[] => {
+      const relPath = path.posix.normalize(refPath);
+      if (seen.has(relPath)) return [];
+      seen.add(relPath);
+      return [
+        {
+          linkId: link.id,
+          kind: "non-utf8-content",
+          path: relPath,
+          message: `"${relPath}" is not valid UTF-8, so a change to the bytes that cannot be decoded does not change its hash and is not reported as drift. Convert it to UTF-8, or stop registering it and review its changes another way.`,
+        },
+      ];
+    }),
+  );
 };
 
 // A link that tracks nothing on all three sides is structurally meaningless
@@ -408,10 +466,10 @@ const checkDriftUncached = async (
 ): Promise<DriftReport> => {
   const manifest = await loadManifest(manifestPath);
   const runLimited = createTaskLimiter(MAX_CONCURRENT_FILE_READS);
-  const entriesPerLink = await Promise.all(
+  const checkedLinks = await Promise.all(
     manifest.links.map((link) => checkLink(link, repoRoot, runLimited)),
   );
-  const entries = entriesPerLink.flat();
+  const entries = checkedLinks.flatMap((checked) => checked.entries);
   const driftLinkCount = new Set(entries.map((entry) => entry.linkId)).size;
 
   const parse: ParseOptions = { gherkin: options.gherkin ?? "js", language: options.language };
@@ -462,6 +520,7 @@ const checkDriftUncached = async (
       ? [featuresDirMissingWarning(options.featuresDir)]
       : []),
     ...manifest.links.filter(isEmptyLink).map(emptyLinkWarning),
+    ...nonUtf8ContentWarnings(manifest.links, checkedLinks),
     ...featureWarningGroups.flat(),
     ...contentLintWarnings,
     ...unregisteredFeatureWarnings,

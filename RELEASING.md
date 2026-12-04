@@ -51,6 +51,13 @@ never leaves a half-bumped tree.)
   before any publish because npm publish can't be undone. Always bump
   `package.json` first — which `scripts/release.sh` does — so the tag you push
   already matches.
+- The same job then verifies that the tagged commit is on `origin/main` and
+  fails before installing anything if it is not. A `v*` tag on a branch that
+  was never merged, or on a commit that was only local, is not published. This
+  guards against a mistaken tag, not against someone who can push tags: the
+  workflow file that runs is the one in the tagged commit, so a commit made
+  before this check existed, or one that removes it, is not checked. Restrict
+  who can create `v*` tags with a repository ruleset.
 - The workflow runs three jobs in order. `build` installs with
   `npm ci --ignore-scripts` (no dependency install scripts), builds, tests and
   runs `npm pack` for both packages, then uploads the tarballs as the
@@ -107,6 +114,8 @@ The script refuses to run unless you are on `main`, the working tree is clean
 except for `CHANGELOG.md`, and the target tag does not already exist.
 
 The release commit includes only release files. Unrelated changes staged while checks or confirmation are pending stay in the index. A failed run preserves prior staging of release files and concurrent staging of unrelated files.
+
+If creating the tag or pushing fails after the release commit exists, nothing is rolled back (the changes are already in that commit). The script prints what is left and the commands to finish; run the printed `git tag` and `git push --atomic` rather than re-running the script for the same version. The script stops without changing anything when `CHANGELOG.md` already has a section for the version, or when it cannot check the tag on origin (a network or credential failure). It also stops when local `main` has a commit that is not on `origin/main`: the push sends local `main` as it is, so such a commit would be published without a pull request or CI. Merge it through a pull request, or drop it, then run the script again.
 
 There is no prepare-only flag. Declining confirmation restores the changes. Approval proceeds to commit, tag, atomic push and publication. Accepting a same-version candidate does not substitute for approval to publish. If the final source commit changes, repeat version checks, validation, packing and empty-consumer verification against that exact commit.
 

@@ -119,3 +119,38 @@ test("init の workflow ファイル: --force でも上書きしない hardlink 
     assert.equal(result.status, 0, result.stderr);
     assert.equal(readFileSync(outside, "utf8"), original);
   }));
+
+// 既存の設定は上書きしない（再実行で編集を守る）。ただし今回の指定と食い違うまま成功すると、
+// 足場は新しい場所にでき、設定は前の adapter と場所を指したままになる。
+test("保持した設定が今回の adapter・場所と違えば、成功のまま stderr で知らせる", () =>
+  withRepo((repo) => {
+    const first = invoke(repo, ["init", "--adapter", "playwright", "--dir", "e2e"]);
+    assert.equal(first.status, 0, first.stderr);
+    assert.doesNotMatch(first.stderr, /was kept/);
+    const config = readFileSync(path.join(repo, "specproof.config.yaml"), "utf8");
+
+    const second = invoke(repo, ["init", "--adapter", "flutter", "--dir", "other"]);
+    assert.equal(second.status, 0, second.stderr);
+    assert.equal(readFileSync(path.join(repo, "specproof.config.yaml"), "utf8"), config);
+    assert.match(second.stderr, /specproof\.config\.yaml was kept/);
+    assert.match(second.stderr, /adapter: playwright \(this run: flutter\)/);
+    assert.match(second.stderr, /layout\.e2eRoot: e2e \(this run: other\)/);
+  }));
+
+test("同じ adapter・場所での再実行は、設定を保持しても警告しない", () =>
+  withRepo((repo) => {
+    const args = ["init", "--adapter", "playwright", "--dir", "e2e"];
+    assert.equal(invoke(repo, args).status, 0);
+    const again = invoke(repo, args);
+    assert.equal(again.status, 0, again.stderr);
+    assert.match(again.stdout, /Skipped \d+ existing file/);
+    assert.doesNotMatch(again.stderr, /was kept/);
+  }));
+
+test("保持した設定を読めないときは、照合できなかったことを知らせる", () =>
+  withRepo((repo) => {
+    writeFileSync(path.join(repo, "specproof.config.yaml"), "adapter: [\n");
+    const result = invoke(repo, ["init", "--adapter", "playwright", "--dir", "e2e"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /specproof\.config\.yaml was kept.*could not be read as YAML/s);
+  }));

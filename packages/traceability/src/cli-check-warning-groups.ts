@@ -18,6 +18,7 @@ const DEFAULT_GROUP: Record<DriftWarning["kind"], WarningGroup> = {
   "features-dir-unset": "fix",
   "features-dir-missing": "fix",
   "unknown-config-key": "fix",
+  "non-utf8-content": "fix",
   "missing-then": "fix",
   "step-order": "fix",
   "duplicate-scenario-name": "fix",

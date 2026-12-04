@@ -6,6 +6,7 @@ import { loadManifest } from "./manifest.js";
 import { discoverConfig } from "./config.js";
 import { parseCliArgs, runCli } from "./cli-args.js";
 import { printJson, printText } from "./output.js";
+import { printable } from "./display-text.js";
 
 const main = async (): Promise<void> => {
   const { flags, manifest, root, pagesDir, candidateSuffix } = parseCliArgs(
@@ -19,8 +20,15 @@ const main = async (): Promise<void> => {
   // without it the report shows registered domains and an empty candidate list.
   let pageFileNames: string[] = [];
   if (config.pagesDir) {
-    const dirents = await readdir(resolveWithinRoot(config.repoRoot, config.pagesDir), {
+    const { pagesDir: configuredPagesDir } = config;
+    // 既定のエラーは実行環境の絶対パスを含む（公開の CI ログに出る）。設定の値で知らせる。
+    const dirents = await readdir(resolveWithinRoot(config.repoRoot, configuredPagesDir), {
       withFileTypes: true,
+    }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+      throw new Error(
+        `pages directory ${printable(JSON.stringify(configuredPagesDir))} (layout.pagesDir or --pages-dir) is not a directory in the repository`,
+      );
     });
     pageFileNames = dirents.filter((dirent) => dirent.isFile()).map((dirent) => dirent.name);
   }

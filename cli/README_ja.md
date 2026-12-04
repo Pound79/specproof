@@ -46,7 +46,7 @@ sh gradlew :androidApp:connectedDebugAndroidTest
 
 生成された traceability コマンドは、設定に固定したエンジンを npm から取得します。ソース版で静的検査する際はプロジェクト直下で `node "$SPECPROOF_ROOT/packages/traceability/dist/cli-check.js" --json` と `node "$SPECPROOF_ROOT/packages/traceability/dist/cli-stats.js" --json` を使うと、足場と同じリビジョンで検査できます。公開前に生成した場合は、KMP 対応版の npm 公開後に `specproof.config.yaml` と `.github/workflows/specproof-drift-check.yml` の両方の固定バージョンをその公開版へ更新してください。
 
-既存プロジェクトでは `detect --json` がリポジトリ直下・`kmp/`・`kmp-e2e/` と、それぞれの `app/`・`shared/`・`composeApp/` の Gradle ビルドファイルを調べます。Kotlin Multiplatform プラグインの適用、または標準の version catalog で対応する alias の適用が検出対象です。それ以外の配置では `--adapter kmp` を明示できます。複数候補が競合した場合は、テスト対象に合う adapter を明示してください。通常の再実行では、ルートの既存の `specproof.config.yaml`（または `.yml`）と既存ファイルを保持します。既に実行しているスイートは、[既存プロジェクトの設定例](https://github.com/Pound79/specproof/blob/main/docs/adapter-contract.md#kmp)に沿って feature と製品コードのパスを登録できます。
+既存プロジェクトでは `detect --json` がリポジトリ直下・`kmp/`・`kmp-e2e/` と、それぞれの `app/`・`shared/`・`composeApp/` の Gradle ビルドファイルを調べます。Kotlin Multiplatform プラグインの適用、または標準の version catalog で対応する alias の適用が検出対象です。それ以外の配置では `--adapter kmp` を明示できます。複数候補が競合した場合は、テスト対象に合う adapter を明示してください。Kotlin Multiplatform を適用していない Android アプリに合う adapter はありません。ルートか `app/` のビルドファイルが Android の application / library プラグインを適用していれば、`auto` はルートの `build.gradle` を web backend と読まず、`init` は `--adapter` の明示を求めます。それ以外のモジュール構成は見分けません。通常の再実行では、ルートの既存の `specproof.config.yaml`（または `.yml`）と既存ファイルを保持します。保持した設定の adapter か `layout.e2eRoot` が今回の指定と違う場合は、成功のまま stderr に警告を出します。既に実行しているスイートは、[既存プロジェクトの設定例](https://github.com/Pound79/specproof/blob/main/docs/adapter-contract.md#kmp)に沿って feature と製品コードのパスを登録できます。
 
 ## エージェントへの導入
 

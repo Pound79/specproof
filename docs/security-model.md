@@ -88,8 +88,11 @@ manifest（`traceability.yaml`）・spec・実装・feature のパスと中身�
   既存ファイルへの書き込みは拒否する。既存のファイルは `--force` が無ければ上書きせず、
   `.github/workflows/` のファイルは `--force` でも上書きしない
 - **読む範囲**: `specproof detect` と `init --adapter auto` は、実行したディレクトリの
-  `package.json`・`pubspec.yaml`・`.env.example`（変数の名前だけ）を読む。1 ファイル 1 MiB までの
-  通常ファイルだけを読むが、境界の検査はしていない（symlink も辿る）。信頼できないディレクトリで `detect` を走らせない
+  `package.json`・`pubspec.yaml`・`.env.example`（変数の名前だけ）を読む。KMP の判定では、実行したディレクトリと
+  `kmp/`・`kmp-e2e/` を起点に、起点とその `app/`・`shared/`・`composeApp/` の `build.gradle(.kts)`、
+  起点ごとの `gradle/libs.versions.toml` も読む。Android アプリの判定でも、このうち実行したディレクトリと
+  その `app/` の `build.gradle(.kts)`、`gradle/libs.versions.toml` を読む。1 ファイル 1 MiB までの通常ファイルだけを読むが、境界の検査は
+  していない（Gradle のファイル以外は symlink も辿る）。信頼できないディレクトリで `detect` を走らせない
 - **既存の `.gitignore`**: `init` は残す `.gitignore` を 1 MiB まで読み、雛形の秘密と実行結果の除外
   （`.env`・`playwright/.auth` など）が無ければ警告する。書き換えず、照合は行の文字列で git の判定と完全には一致しない
 - **子プロセス**: 起動しない。設定の `commands.*` も実行しない
@@ -167,6 +170,12 @@ npm と Sigstore の仕組みで、specproof のコードではない。
 誰も見ていない」ことの検出で、変更が正しいことは人のレビューで決める。hash の方式を変えるときの
 扱いは [ADR 0010](adr/0010-manifest-version-policy.md) に従う。
 
+hash は、中身を UTF-8 として読んだ文字列（先頭の BOM を除き、CRLF を LF にしたもの）から計算する。
+UTF-8 として読めないバイトはどれも同じ置換文字になるので、Shift_JIS の文書やバイナリのように
+UTF-8 でないファイルでは、そのバイトだけの書き換えは hash に現れず、drift として検出できない。
+`specproof-check` は、該当する登録ファイルを警告 `non-utf8-content` で知らせ、`--strict` では
+失敗にする。
+
 ## 重い処理と上限
 
 | 処理 | 上限 |
@@ -215,7 +224,9 @@ npm と Sigstore の仕組みで、specproof のコードではない。
   同梱の drift-check のワークフローは、検査の前にリポジトリのルートの設定ファイルを確かめて止まる
 - manifest の hash の更新を含む PR では、spec・実装・feature の差分を人がレビューする
 
-`unregistered-impl` は、ファイル名の形だけで外れる。テストや生成物に見える名前（`*.test.*`・`*.spec.*` など）の
+`unregistered-impl` は、ファイル名の形だけで外れる。`node_modules`・`.git`・`dist`・`build` という名前の
+ディレクトリは、`layout.implGlobs` が当たる場所でも深さを問わず走査せず、外した件数も出さない
+（`src/build/compiler.ts` のような製品のコードも候補にならない）。テストや生成物に見える名前（`*.test.*`・`*.spec.*` など）の
 ものは、テキスト出力と注釈の一覧に出さず件数だけを出す（`--json` と終了コードは変えない）。`layout.implExcludeGlobs`
 に当たるもの（`specproof init` は典型の glob を書く）は照合そのものから外れ、`strictUnregisteredImpl: true` でも
 `--strict` で落ちない。製品のコードをそうした名前で置けば登録の確かめを外せるので、`strictUnregisteredImpl` で

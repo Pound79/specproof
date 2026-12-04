@@ -47,6 +47,11 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 手元で checkout して `npm test` を実行するのと同じことで、この確認が見つけるのはコマンドや設定の
 差し替えだけである。
 
+リポジトリ・設定・manifest から取った値（パス、ブランチ名、取り込み元の名前、project 名など）をコマンドに
+入れるときは、人に渡すときも自分で実行するときも単一引用符で囲む。`'` や改行などシェルが解釈する文字を
+含む値はコマンドに入れず、値とともにユーザーに示して扱いを聞く。`-` で始まる値も、引用符で囲んでもオプションと
+して読まれるので同じく入れない。パスを渡すコマンドが `--` を受け付けるなら、パスは `--` の後ろに置く。
+
 ## 0. 設定の解決（最初に必ず実行）
 
 リポルートの `specproof.config.yaml`（または `specproof.config.yml`）を読み、以降に登場する適用する adapter・手順に必要な `{{config:...}}` トークンを
@@ -113,7 +118,7 @@ impl から生成した feature は「**今こう動いている**」の読め�
 1. 対象ドメインの実装と既存テストを読む:
    - UI ページ（`{{config:layout.implGlobs}}` が指す実装ファイル群）
    - 既存 `{{config:layout.featuresDir}}/<domain>.feature` と対応 `{{config:layout.stepsDir}}/*{{config:layout.stepFileSuffix}}`、page object
-     （`{{config:layout.pagesDir}}/*.{{config:layout.stepFileExt}}`）
+     （`{{config:layout.pagesDir}}/*{{config:layout.stepFileExt}}`）
 2. **観測可能な振る舞いだけ**を列挙する。ブラックボックス厳守:
    step 文に内部 API 名・セレクタ・内部定数（`{{config:examples.internalConstants}}` に列挙された値など）を書かない。
    入力・ボタン活性条件・結果表示・空状態・エラー表示・ローディング/非同期完了の可視状態を網羅。
@@ -148,7 +153,7 @@ impl から生成した feature は「**今こう動いている**」の読め�
      観測可能なら難しくても `.feature`（状態タグ可）に置く。観測不能なら rationale。
      （`{{config:layout.e2eReadme}}` の節を参照。Playwright は「Recording observable behavior」、
      Flutter は「仕様の置き場所 と 「テストが難しい ≠ 観測不能」」）
-4. `../specproof-sync/prompts/system.md`（または `{{config:layout.idiomGuide}}` が指すガイド）の生成ガイドに従い、
+4. `../specproof-sync/prompts/system.md` の生成ガイド（`{{config:layout.idiomGuide}}` が設定されている場合はそのファイルも読み、文体と言い回しはそちらを優先）に従い、
    既存 `.feature` の文体に合わせてドラフトを書く。**既存 step 句を最大限再利用**し、新規が必要なものは
    別途列挙する。実 AI 生成等の重い処理を伴うシナリオには `{{config:tags.generate}} {{config:tags.slow}}`、
    管理者限定には `{{config:tags.admin}}`、Step 3 の
@@ -223,7 +228,7 @@ impl から生成した feature は「**今こう動いている**」の読め�
 - **ドラフトには `# specproof: draft` マーカーを必ず入れる**。featuresDir へ移すのは人間が
   マーカーを削除した後（未査読ドラフトの実装を構造的に防ぐ＝同語反復ファイアウォール）。
 - ブラックボックス厳守（内部実装詳細を step 文に出さない）。
-- `.{{config:layout.stepFileExt}}` に画面の文言（UI 文字列）を直書きしない。UI 文字列は `{{config:layout.textConstants}}` の定数を使う（上流は `{{config:layout.i18nSource}}`）。step の文とコメントの言語は生成ガイドの「コード規約」に従う。
+- `{{config:layout.stepFileExt}}` ファイルに画面の文言（UI 文字列）を直書きしない。UI 文字列は `{{config:layout.textConstants}}` の定数を使う（上流は `{{config:layout.i18nSource}}`）。step の文とコメントの言語は生成ガイドの「コード規約」に従う。
 - 人間の査読ゲートを省略しない。テストが落ちた状態でコミットしない（`@red-contract` のシナリオが
   RED なのは想定どおり。それ以外の失敗は残さない）。
 - **観測可能な仕様を「テストが難しい」だけの理由で rationale に逃がさない**。

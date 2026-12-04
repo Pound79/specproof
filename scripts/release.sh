@@ -59,7 +59,7 @@ done
 
 die() { echo "error: $*" >&2; exit 1; }
 
-[ -n "$VERSION" ] || die "missing <version>. Usage: scripts/release.sh <version> [--yes] [--skip-checks] [--dry-run]"
+[ -n "$VERSION" ] || die "missing <version>. Usage: scripts/release.sh <version> [--yes] [--skip-checks] [--allow-empty-changelog] [--dry-run]"
 
 # Plain X.Y.Z (optionally with a -prerelease suffix). No leading "v".
 if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
@@ -94,21 +94,33 @@ fi
 if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
   die "tag $TAG already exists locally"
 fi
-if git ls-remote --exit-code --tags origin "$TAG" >/dev/null 2>&1; then
-  die "tag $TAG already exists on origin"
-fi
+# --exit-code: 0 = the tag exists, 2 = no such tag. Anything else (network, credentials)
+# means the check did not run — do not read that as "no tag" and carry on to commit and tag.
+set +e
+git ls-remote --exit-code --tags origin "$TAG" >/dev/null 2>&1
+LS_REMOTE_RC=$?
+set -e
+case "$LS_REMOTE_RC" in
+  0) die "tag $TAG already exists on origin" ;;
+  2) ;;
+  *) die "could not check whether tag $TAG exists on origin (git ls-remote exited $LS_REMOTE_RC) — check the network and credentials, then re-run" ;;
+esac
 
 RELEASE_DATE="$(date +%F)"
 
 # Validate the CHANGELOG up front (read-only) so we fail before mutating anything.
-# Exit codes from the check: 0 = has notes, 1 = empty, 2 = no "[Unreleased]" heading.
+# Exit codes from the check: 0 = has notes, 1 = empty, 2 = no "[Unreleased]" heading,
+# 3 = a section for this version already exists.
 set +e
-node - <<'NODE'
+node - "$VERSION" <<'NODE'
 const fs = require("node:fs");
+const [version] = process.argv.slice(2);
 const text = fs.readFileSync("CHANGELOG.md", "utf8");
 const marker = "## [Unreleased]";
 const idx = text.indexOf(marker);
 if (idx === -1) process.exit(2);
+// Stamping again would put a second, empty "## [<version>]" above the existing one.
+if (text.split("\n").some((line) => line.startsWith(`## [${version}]`))) process.exit(3);
 const rest = text.slice(idx + marker.length);
 const nextRel = rest.search(/^## \[/m);
 const body = (nextRel === -1 ? rest : rest.slice(0, nextRel)).trim();
@@ -117,8 +129,30 @@ NODE
 CHANGELOG_RC=$?
 set -e
 [ "$CHANGELOG_RC" = 2 ] && die 'CHANGELOG.md: "## [Unreleased]" heading not found'
+[ "$CHANGELOG_RC" = 3 ] && die "CHANGELOG.md already has a \"## [$VERSION]\" section — an earlier run stamped it. If that run already made the release commit, do not re-run this script: create the tag and push it by hand (see RELEASING.md)."
+case "$CHANGELOG_RC" in
+  0|1) ;;
+  *) die "CHANGELOG.md check failed (exit $CHANGELOG_RC)" ;;
+esac
 CHANGELOG_EMPTY=false
 [ "$CHANGELOG_RC" = 1 ] && CHANGELOG_EMPTY=true
+
+# Checked after the CHANGELOG: a re-run after an earlier run already made the release commit is
+# one commit ahead too, and the message above (finish by hand) is the one that applies to it.
+# The push below sends local main as it is. A commit that exists only here was never on
+# origin (no pull request, no CI), and the tag would publish it. After the pull above,
+# anything local main has beyond origin/main is such a commit. (A dry run does not pull,
+# so it compares against the last fetched origin/main.)
+set +e
+AHEAD="$(git rev-list --count refs/remotes/origin/main..HEAD 2>/dev/null)"
+AHEAD_RC=$?
+set -e
+if [ "$AHEAD_RC" != 0 ] || ! [[ "$AHEAD" =~ ^[0-9]+$ ]]; then
+  die "could not compare local main with origin/main (git rev-list exited $AHEAD_RC) — run 'git fetch origin main', then re-run"
+fi
+if [ "$AHEAD" != 0 ]; then
+  die "local main has $AHEAD commit(s) that are not on origin/main — the release would publish them unreviewed. Merge them through a pull request (or drop them), then re-run. List them with: git log origin/main..HEAD"
+fi
 
 if [ "$DRY_RUN" = true ]; then
   echo ""
@@ -198,6 +232,8 @@ else
 fi
 SNAPSHOT_TAKEN=false
 MUTATION_FINALIZED=false
+TAG_CREATED=false
+RELEASE_PUSHED=false
 STAGING_STARTED=false
 # 本番 index の lock を取得してから最新の内容を複製する。対象外の並行 stage を
 # 保ち、reset / apply の両方が成功した場合だけ同じディレクトリで原子的に置換する。
@@ -244,6 +280,14 @@ cleanup() {
       [ "$original_status" -ne 0 ] || original_status=1
       exit "$original_status"
     fi
+  elif [ "$RELEASE_PUSHED" != true ]; then
+    # The bump is in a commit, so nothing is rolled back. Re-running would stop at the
+    # stamped CHANGELOG (or the local tag); say what is left to do instead.
+    echo "==> The release commit \"chore: release $TAG\" was created, but the release was not pushed." >&2
+    echo "    The release files belong to that commit and were not rolled back." >&2
+    echo "    Do not re-run scripts/release.sh for $VERSION. Finish the release by hand:" >&2
+    [ "$TAG_CREATED" = true ] || echo "      git tag -a $TAG -m $TAG" >&2
+    echo "      git push --atomic origin main $TAG" >&2
   fi
   rm -rf "$SNAP_DIR"
   return "$original_status"
@@ -435,6 +479,7 @@ MUTATION_FINALIZED=true
 
 echo "==> Tagging $TAG"
 git tag -a "$TAG" -m "$TAG"
+TAG_CREATED=true
 
 echo "==> Pushing main + $TAG atomically (this starts the Release workflow)"
 # In a normal terminal the SSH remote works. In a restricted/sandboxed shell
@@ -442,6 +487,7 @@ echo "==> Pushing main + $TAG atomically (this starts the Release workflow)"
 #   git -c credential.helper='!gh auth git-credential' \
 #     push --atomic https://github.com/Pound79/specproof.git HEAD:main "$TAG"
 git push --atomic origin main "$TAG"
+RELEASE_PUSHED=true
 
 echo ""
 echo "==> Done. Verify the release:"

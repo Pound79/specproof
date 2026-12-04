@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,8 +44,18 @@ const workspace = (files: string[]): string => {
   return dir;
 };
 
-for (const adapter of ["playwright", "flutter"]) {
-  const file = `templates/${adapter}/github-workflows/specproof-drift-check.yml`;
+// 対象は名前で並べず templates/ から求める（並べると、足した雛形のワークフローが検査から漏れる）。
+const WORKFLOW = "github-workflows/specproof-drift-check.yml";
+const adapters = readdirSync(path.join(repoRoot, "templates")).filter((name) =>
+  existsSync(path.join(repoRoot, "templates", name, WORKFLOW)),
+);
+
+it("雛形のワークフローをすべて検査の対象にする", () => {
+  expect(adapters.sort()).toEqual(["flutter", "kmp", "playwright"]);
+});
+
+for (const adapter of adapters) {
+  const file = `templates/${adapter}/${WORKFLOW}`;
   const steps =
     (parse(readFileSync(path.join(repoRoot, file), "utf8")) as Workflow).jobs["drift-check"]
       ?.steps ?? [];

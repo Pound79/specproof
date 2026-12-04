@@ -40,7 +40,7 @@ mkdir -p ~/.config/git
 $EDITOR ~/.config/git/private-terms.txt
 ```
 
-Use one term per line. Blank lines and lines beginning with `#` are ignored. Set `SPECPROOF_PRIVATE_TERMS` for a different path. With no list, the hooks report that they skipped this check.
+Use one term per line. Blank lines and lines beginning with `#` are ignored. Set `SPECPROOF_PRIVATE_TERMS` for a different path. With no list, the hooks report that they skipped this check. When `core.hooksPath` does not point at `scripts/githooks`, `npm install` and `npm ci` print a reminder. The reminder does not change git config and is not shown in CI.
 
 Pre-commit checks staged paths, contents and identity. Commit-msg checks the entire message, including comments and text below scissors. If a comment or verbose diff triggers it, use a clean message file with `git commit -F <file>`. Pre-push checks destination ref names, outgoing commits, annotated tag chains and targets including trees and blobs. Ref deletions are allowed.
 

@@ -168,7 +168,7 @@ npx -y @pound79/specproof init --adapter {{adapter}} --dir {{dir}}
 ### Flutter の場合
 ```
 次の手順:
-1. cd {{dir}} && flutter create --platforms=macos --project-name {{project-name}} .
+1. cd {{dir}} && flutter create --platforms=macos --project-name bdd_tests .
 2. flutter pub get && dart run build_runner build --delete-conflicting-outputs
 3. flutter test integration_test/gherkin_suite_test.dart -d macos
 ```

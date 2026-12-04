@@ -46,6 +46,11 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 手元で checkout して `npm test` を実行するのと同じことで、この確認が見つけるのはコマンドや設定の
 差し替えだけである。
 
+リポジトリ・設定・manifest から取った値（パス、ブランチ名、取り込み元の名前、project 名など）をコマンドに
+入れるときは、人に渡すときも自分で実行するときも単一引用符で囲む。`'` や改行などシェルが解釈する文字を
+含む値はコマンドに入れず、値とともにユーザーに示して扱いを聞く。`-` で始まる値も、引用符で囲んでもオプションと
+して読まれるので同じく入れない。パスを渡すコマンドが `--` を受け付けるなら、パスは `--` の後ろに置く。
+
 ## 0. 設定の解決（最初に必ず実行）
 
 リポルートにある `specproof.config.yaml`（または `specproof.config.yml`）を読み込み、適用する adapter・手順に必要な
@@ -57,8 +62,9 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 - どちらもリポルートに存在しない場合は**停止**し、ユーザーに
   `specproof init --adapter <framework>` を実行するよう案内する。
 - 生成ガイド（prompts/system.md）は、このスキルと同じディレクトリに配置された
-  `prompts/system.md` を参照する。ただし `{{config:layout.idiomGuide}}` が設定されている場合は
-  そのリポルート相対パスのファイルを優先して使用する。ただし「ドラフトの点検」は
+  `prompts/system.md` を参照する。`{{config:layout.idiomGuide}}` が設定されている場合は
+  そのリポルート相対パスのファイルも読み、文体と言い回しが食い違う点はそちらを優先する
+  （ファイル形式・タグ規約など idiomGuide に無い事項は `prompts/system.md` に従う）。「ドラフトの点検」は
   idiomGuide の有無にかかわらず `prompts/system.md` から読む。
 
 
@@ -182,8 +188,8 @@ feature / steps / page objects / manifest を変更しない。
      ブランチが既定ブランチでない等では diff が空になり得るため、空でも現在内容を分析対象として扱う。
      なお、feature の期待値の権威は spec のみとする
 2. 現在の `.feature` ファイルと、それを参照する `{{config:layout.stepsDir}}/*{{config:layout.stepFileSuffix}}` を読む。
-3. `prompts/system.md`（`{{config:layout.idiomGuide}}` が設定されている場合はそのパス）の
-   生成ガイドに**厳密に**従って `.feature` を更新する。
+3. `prompts/system.md` の生成ガイド（`{{config:layout.idiomGuide}}` が設定されている場合はそのファイルも読み、文体と言い回しはそちらを優先）に
+   **厳密に**従って `.feature` を更新する。
    Gherkin キーワード（機能:/背景:/シナリオ:/前提/もし/ならば/かつ）は
    `{{config:language}}` ロケールに従う。
 4. 新しい step 句が必要な場合:

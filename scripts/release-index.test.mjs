@@ -76,6 +76,7 @@ printf '%s\\n' "$1" >> "$INDEX_FIXTURE_ROOT/git-calls.txt"
 case "$1" in
   pull) exit 0 ;;
   ls-remote) exit 2 ;;
+  rev-list) echo 0; exit 0 ;;
   commit)
     [ "$INDEX_FIXTURE_COMMIT_SUCCESS" = "true" ] || exit 1
     exec ${shellQuote(gitPath)} -c core.hooksPath=/dev/null -c commit.gpgSign=false \\

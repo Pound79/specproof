@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { findKmpBuild } from "./detect-kmp.js";
+import { findAndroidBuild, findKmpBuild } from "./detect-kmp.js";
 import { readSmallTextFile } from "./bounded-read.js";
 
 // 実行したディレクトリの検出用ファイルは信頼できない入力なので、大きさと種類を確かめて読む。
@@ -14,6 +14,8 @@ export interface RepoSnapshot {
     workspaces?: Workspaces;
   };
   kmpBuild?: string;
+  /** Android の application / library plugin を適用しているビルドファイル。 */
+  androidBuild?: string;
   pubspecYaml?: { hasFlutterSdk: boolean };
   envExampleKeys?: readonly string[];
 }
@@ -46,6 +48,8 @@ export interface ConfigHints {
 export interface DetectResult {
   candidates: AdapterCandidate[];
   hints: ConfigHints;
+  /** 見つけたが、合う adapter が無いもの（候補が無い理由として示す）。 */
+  unsupported?: string[];
 }
 
 const PLAYWRIGHT_DEPS = ["@playwright/test", "playwright-bdd"] as const;
@@ -204,8 +208,9 @@ function detectEnvironmentHints(keys: readonly string[] | undefined): readonly E
 export function detectAdapter(snapshot: RepoSnapshot): DetectResult {
   const candidates: AdapterCandidate[] = [];
   const hints: ConfigHints = { monorepo: false, environments: [] };
+  // KMP や Android のビルドがあれば、ルートの build.gradle は JVM の web backend の手掛かりにしない。
   const backendMatches = backendSignals(
-    snapshot.kmpBuild
+    snapshot.kmpBuild || snapshot.androidBuild
       ? snapshot.rootFiles.filter((name) => name !== "build.gradle")
       : snapshot.rootFiles,
   );
@@ -274,6 +279,9 @@ export function detectAdapter(snapshot: RepoSnapshot): DetectResult {
   return {
     candidates: withBackendSignals(candidates, backendMatches),
     hints: { ...hints, environments: detectEnvironmentHints(snapshot.envExampleKeys) },
+    ...(snapshot.androidBuild && !snapshot.kmpBuild
+      ? { unsupported: [`Android app without Kotlin Multiplatform: ${snapshot.androidBuild}`] }
+      : {}),
   };
 }
 
@@ -346,6 +354,8 @@ export async function collectSnapshot(root: string): Promise<RepoSnapshot> {
 
   const kmpBuild = findKmpBuild(root, MAX_DETECT_FILE_BYTES);
   if (kmpBuild) snapshot.kmpBuild = kmpBuild;
+  const androidBuild = findAndroidBuild(root, MAX_DETECT_FILE_BYTES);
+  if (androidBuild) snapshot.androidBuild = androidBuild;
 
   const pkgPath = path.join(root, "package.json");
   if (existsSync(pkgPath)) {
