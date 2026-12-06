@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `specproof-implement` と `specproof-bootstrap` が案内する E2E の README の節に、KMP の
+  「シナリオと根拠を追加する」を足した。プラグインの説明文とキーワードに KMP を足した。
+- `specproof-implement` and `specproof-bootstrap` now point KMP users to the "シナリオと根拠を追加する"
+  (Add a scenario and record its source) section of the E2E README. The plugin description and
+  keywords now mention KMP.
+
 ## [0.11.0] - 2026-12-04
 
 ### Added

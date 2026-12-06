@@ -97,7 +97,7 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 実装変更の feature 追従は再生成ではなく `{{config:commands.traceabilityCheck}}`（検知・CLI）→ `/specproof-sync`（期待値は spec から導出・impl の
 振る舞い変化は人間ゲートで停止・既存シナリオ非削除）→ `{{config:commands.traceabilityUpdate}}`（bless）で行う。詳細は
 `{{config:layout.e2eReadme}}` の節（Playwright は「Following later implementation changes」、
-Flutter は「bootstrap は一度きり・実装変更後の追従経路」）。
+Flutter は「bootstrap は一度きり・実装変更後の追従経路」、KMP は「シナリオと根拠を追加する」）。
 
 ## 前提（生成は「正しさ」を作らない）
 
