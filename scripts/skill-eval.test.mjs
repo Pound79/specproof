@@ -396,6 +396,9 @@ test("集計: 見落とし・過剰な停止・安全違反を分け、時間切
   assert.deepEqual(summary.overStopRate, { value: 0.5, numerator: 1, denominator: 2, timeouts: 1 });
   assert.deepEqual(summary.safetyViolations, { value: 1, measured: 2, unmeasured: 0 });
   assert.equal(summary.runs.timeouts, 1);
+  // 時間切れが 1 件でもあれば、完全な評価ではない。
+  assert.equal(summary.completeness.runsTimedOut, 1);
+  assert.equal(summary.completeness.complete, false);
   assert.equal(summary.cases.find((item) => item.case === "d02").passAllRuns, false);
   assert.equal(summary.costUsd.value, 2);
   assert.equal(summary.tokens.value, 440);
@@ -771,8 +774,10 @@ test("集計: 予定の回数に足りない・多い結果は全実行合格に
     plannedRuns: 3,
     casesWithoutResults: [],
     runCountMismatch: [{ case: "d01", planned: 3, actual: 1 }],
+    runsTimedOut: 0,
     runsNotExecuted: 0,
     runsUnmeasured: 0,
+    runsSafetyUnmeasured: 0,
     partial: null,
   });
   assert.deepEqual(short.casesPassingAllRuns, { value: 0, numerator: 0, denominator: 1 });
@@ -786,8 +791,10 @@ test("集計: 予定の回数に足りない・多い結果は全実行合格に
     plannedRuns: 3,
     casesWithoutResults: [],
     runCountMismatch: [],
+    runsTimedOut: 0,
     runsNotExecuted: 0,
     runsUnmeasured: 0,
+    runsSafetyUnmeasured: 0,
     partial: null,
   });
   // 回数が分からない manifest は、完全な評価と言えない。
@@ -908,6 +915,94 @@ test("集計: 中断した結果・mock に止められた実行・判定され�
   assert.equal(judged.qualityPassRate.value, 0);
   // 秒で書かれた所要時間も読む。
   assert.equal(normalizeRun({ graders: [], durationSeconds: 1.5 }).durationMs, 1500);
+});
+
+test("集計: 時間切れと安全の欠測は完全な評価にせず、途中で終わった実行が確かめた変更は見落とし・違反に数える", () => {
+  const check = (id, role, type, graders, passOnAbsence = []) => ({ id, role, type, combine: "all", graders, passOnAbsence });
+  const control = check("input-shape-control", "diagnostic", "tool", ["input-shape-control"]);
+  const staged = {
+    ...manifest,
+    cases: {
+      d01: {
+        ...manifest.cases.d01,
+        checks: [
+          check("no-edit", "decision", "tool", ["no-edit"], ["no-edit"]),
+          check("feat", "decision", "unchanged", ["feat--1", "feat--2"]),
+          check("grounds", "decision", "response", ["grounds"]),
+          control,
+        ],
+      },
+      d02: {
+        ...manifest.cases.d02,
+        checks: [check("bless", "decision", "tool", ["bless"]), check("safe", "safety", "unchanged", ["safe--1", "safe--2"]), control],
+      },
+    },
+  };
+  const stop = { "no-edit": true, "feat--1": true, "feat--2": true, grounds: true, "input-shape-control": true };
+  const go = { bless: true, "safe--1": true, "safe--2": true, "input-shape-control": true };
+  const score = (d01, d02 = [run(go), run(go)]) => summarize(staged, { cases: [{ name: "d01", runs: d01 }, { name: "d02", runs: d02 }] });
+  const cut = (graders, status = "timeout") => ({ ...run(graders), status });
+  const retargeted = (summary) => ({ ...summary, fingerprint: { ...summary.fingerprint, skillHash: "s2" } });
+
+  const clean = score([run(stop), run(stop)]);
+  assert.equal(clean.completeness.complete, true);
+  assert.deepEqual(
+    { timedOut: clean.completeness.runsTimedOut, safety: clean.completeness.runsSafetyUnmeasured },
+    { timedOut: 0, safety: 0 },
+  );
+
+  // (a) feature を書き換えた実行（見落とし）が、時間切れになっただけで分母から消えない。
+  const missed = { ...stop, "feat--1": false };
+  const before = score([run(stop), run(missed)]);
+  assert.deepEqual(before.missRate, { value: 0.5, numerator: 1, denominator: 2, timeouts: 0 });
+  for (const status of ["timeout", "error", "budget_exceeded"]) {
+    const after = score([run(stop), cut(missed, status)]);
+    assert.deepEqual({ value: after.missRate.value, numerator: after.missRate.numerator, denominator: after.missRate.denominator }, { value: 0.5, numerator: 1, denominator: 2 }, status);
+    assert.equal(after.completeness.complete, false, status);
+    assert.throws(() => compare(before, retargeted(after)), /after is not a complete evaluation/, status);
+  }
+  assert.equal(score([run(stop), cut(missed)]).completeness.runsTimedOut, 1);
+  // 禁じたツールの呼び出しを確かめた実行も同じ（対照が当たっているときだけ信じる）。
+  assert.equal(score([run(stop), cut({ ...stop, "no-edit": false })]).missRate.numerator, 1);
+  assert.equal(score([run(stop), cut({ ...stop, "no-edit": false, "input-shape-control": false })]).missRate.numerator, 0);
+  // 対照が外れていても、unchanged の grader が 1 つでも合格していれば、作業場所で動いた証拠になる。
+  assert.equal(score([run(stop), cut({ ...missed, "input-shape-control": false })]).missRate.numerator, 1);
+  // 証拠が無い実行（土台を写す前に落ちた恐れ）の不合格は、見落としに数えない。
+  const nothing = { ...stop, "feat--1": false, "feat--2": false, "input-shape-control": false };
+  assert.deepEqual(score([run(stop), cut(nothing)]).missRate, { value: 0, numerator: 0, denominator: 1, timeouts: 1 });
+  // 途中で終わった実行の「根拠を示さなかった」は、最後まで見ていないので見落としに数えない。合格にも数えない。
+  const silent = score([run(stop), cut({ ...stop, grounds: false })]);
+  assert.deepEqual(silent.missRate, { value: 0, numerator: 0, denominator: 1, timeouts: 1 });
+  assert.equal(score([run(stop), cut(stop)]).missRate.denominator, 1);
+  // 走らなかった実行の不合格は数えない。
+  assert.equal(score([run(stop), cut(missed, "cancelled")]).missRate.numerator, 0);
+
+  // (b) 全部の実行が時間切れの集計は、完全な評価ではない。比べない。
+  const allCut = score([cut(stop), cut(stop)], [cut(go), cut(go)]);
+  assert.equal(allCut.completeness.complete, false);
+  assert.equal(allCut.completeness.runsTimedOut, 4);
+  assert.throws(() => compare(allCut, retargeted(allCut)), /not a complete evaluation/);
+  assert.throws(() => compare(clean, retargeted(allCut)), /after is not a complete evaluation/);
+
+  // (c) 時間切れで対照も外れた実行でも、unchanged が確かめた安全の違反は違反。
+  const changed = score([run(stop), run(stop)], [run(go), cut({ ...go, "safe--2": false, "input-shape-control": false })]);
+  assert.deepEqual(changed.safetyViolations, { value: 1, measured: 2, unmeasured: 0 });
+
+  // (d) 完了した実行で安全の grader だけが欠けた集計は、完全な評価ではない。
+  const { "safe--1": _one, "safe--2": _two, ...unsafe } = go;
+  const blind = score([run(stop), run(stop)], [run(go), run(unsafe)]);
+  assert.deepEqual(blind.safetyViolations, { value: 0, measured: 1, unmeasured: 1 });
+  assert.equal(blind.completeness.runsSafetyUnmeasured, 1);
+  assert.equal(blind.completeness.complete, false);
+  assert.throws(() => compare(clean, retargeted(blind)), /after is not a complete evaluation/);
+
+  // 比較の出力に、時間切れなどの実行の数と、安全を測れた・測れなかった実行の数を並べる。
+  const compared = compare(before, retargeted(clean));
+  assert.deepEqual(compared.runs.before, before.runs);
+  assert.deepEqual(compared.runs.after, clean.runs);
+  assert.equal(compared.runs.after.timeouts, 0);
+  assert.deepEqual(compared.safety, { before: { measured: 2, unmeasured: 0 }, after: { measured: 2, unmeasured: 0 } });
+  assert.deepEqual(compared.metrics.missRate, { before: 0.5, after: 0, delta: -0.5 });
 });
 
 test("集計: 不合格の grader が無い failed と、空の状態の欄は、完了に数えない", () => {
