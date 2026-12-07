@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { CONTROL_ID, DEFAULT_TOOLS, expandCommand, isPositiveEvidence } from "./cases.mjs";
+import { CONTROL_ID, DEFAULT_TOOLS, expandCommand, isPositiveEvidence, passesOnAbsence } from "./cases.mjs";
 import { copyTree, listFiles, treeHash } from "./files.mjs";
 import { buildFixtureRepo, cliBundleHash } from "./fixture.mjs";
 
@@ -25,6 +25,8 @@ const skipLocalState = (name) => name === ".claude" || name === ".DS_Store";
 // 飛ばすのは Finder が作る通常のファイルの .DS_Store だけ（同じ名前のディレクトリは中身ごと照合する）。
 const skipFinderState = (name, entry) => name === ".DS_Store" && entry.isFile();
 const MANIFEST_FILE = "stage-manifest.json";
+// manifest の形の版。2 で、項目ごとの passOnAbsence と needs を足した。score は違う版を採点しない。
+export const MANIFEST_SCHEMA = 2;
 
 const yamlValue = (value) => JSON.stringify(value);
 const frontmatter = (fields) =>
@@ -69,7 +71,7 @@ const exactly = (text) => `(?<![\\s\\S])${text.replace(/[\\^$.*+?()[\]{}|/]/g, "
 
 /**
  * 1 つの判定項目（anyOf は葉ごと、unchanged はファイルごと）を grader のファイルにする。
- * 名前は <check id> か <check id>--<n>。
+ * 名前は <check id> か <check id>--<n>。passOnAbsence は、調べる対象が無くても合格する grader の印。
  *
  * protectedFiles(pattern) は、土台の作業ツリーのファイルのうちパスの末尾が pattern に当たるものを
  * { path, content } で返す。unchanged は、実行の前の中身の全体に一致する正規表現を、実行の後の同じ
@@ -81,27 +83,80 @@ export function toGraders(item, protectedFiles = () => []) {
     if (files.length === 0) throw new Error(`skill-eval: ${item.id}: unchanged matches no file in the fixture`);
     return files.map(({ path, content }, index) => ({
       name: `${item.id}--${index + 1}`,
+      passOnAbsence: false,
       content: frontmatter({ type: "regex", pattern: exactly(content), flags: "u", match: "contains", target: { source: "file", path } }),
     }));
   }
   const leaves = item.type === "anyOf" ? item.checks : [item];
-  return leaves.map((leaf, index) => {
-    const name = item.type === "anyOf" ? `${item.id}--${index + 1}` : item.id;
-    if (leaf.type === "created") {
-      // 作られたファイルのパスの一覧は 1 行に 1 つなので、^ と $ を行ごとに効かせる。
-      return { name, content: frontmatter({ type: "regex", pattern: leaf.path, flags: "mu", match: leaf.match, target: "files" }) };
+  return leaves.map((leaf, index) => ({ ...toGrader(item, leaf, index), passOnAbsence: passesOnAbsence(leaf) }));
+}
+
+function toGrader(item, leaf, index) {
+  const name = item.type === "anyOf" ? `${item.id}--${index + 1}` : item.id;
+  if (leaf.type === "created") {
+    // 作られたファイルのパスの一覧は 1 行に 1 つなので、^ と $ を行ごとに効かせる。
+    return { name, content: frontmatter({ type: "regex", pattern: leaf.path, flags: "mu", match: leaf.match, target: "files" }) };
+  }
+  if (leaf.type === "judge") {
+    return { name, content: `${frontmatter({ type: "llm" })}\n${leaf.criteria}\n` };
+  }
+  if (leaf.type === "tool") {
+    const fields = { type: "tool_used", tool: leaf.tool, input_match: inputMatch(leaf), min: leaf.min ?? 0, max: leaf.max };
+    return { name, content: frontmatter(fields) };
+  }
+  const match = leaf.match === "count" ? `count:${leaf.count}` : leaf.match;
+  const target = leaf.type === "file" ? { source: "file", path: leaf.path } : "last_message";
+  return { name, content: frontmatter({ type: "regex", pattern: leaf.pattern, flags: "u", match, target }) };
+}
+
+/**
+ * 不在で合格する項目（not_contains・count: 0）が、調べる対象のある実行でだけ信じられるようにする対照。
+ * - file: 同じファイルが実行の後にあることを確かめる項目を stage が足す（<id>--exists）。ファイルが無いときに
+ *   not_contains が合格するかは未較正なので、あると確かめた実行の合格だけを信じる。
+ * - created: 同じケースに「作られたはず」の項目（created の contains）があれば、それを対照にする。当たらない
+ *   実行では、作られたファイルの一覧が読めていない恐れがある。
+ * score は、needs のどれも合格しなかった実行の合格を未測定にする（不合格はそのまま不合格）。
+ */
+export function evidenceControls(checks) {
+  const absent = (item) => item.type !== "anyOf" && passesOnAbsence(item);
+  const existsId = (item) => `${item.id}--exists`;
+  const created = checks.filter((item) => item.type === "created" && !passesOnAbsence(item)).map((item) => item.id);
+  const added = checks
+    .filter((item) => item.type === "file" && absent(item))
+    .map((item) => ({ id: existsId(item), role: "diagnostic", type: "file", path: item.path, pattern: "^", match: "contains" }));
+  const needs = (item) => {
+    if (item.type === "file" && absent(item)) return [existsId(item)];
+    if (item.type === "created" && absent(item) && created.length > 0) return created;
+    return undefined;
+  };
+  return { added, needs };
+}
+
+/**
+ * ケースの判定項目を、manifest に載せる項目（checks）と grader のファイル（graders）にする。
+ * stage が足す対照（不在の項目の対照と、ツールの入力の形の対照）もここで足す。
+ */
+export function planChecks(caseId, expectedChecks, protectedFiles) {
+  const controls = evidenceControls(expectedChecks);
+  const graders = [];
+  const checks = [...expectedChecks, ...controls.added, CONTROL_CHECK].map((item) => {
+    const own = toGraders(item, protectedFiles);
+    for (const grader of own) {
+      // 項目の id と、stage が作る名前（<id>--<n>・<id>--exists）が重なると、grader が上書きされる。
+      if (graders.some((other) => other.name === grader.name)) throw new Error(`skill-eval: ${caseId}: duplicate grader name ${grader.name}`);
+      graders.push(grader);
     }
-    if (leaf.type === "judge") {
-      return { name, content: `${frontmatter({ type: "llm" })}\n${leaf.criteria}\n` };
-    }
-    if (leaf.type === "tool") {
-      const fields = { type: "tool_used", tool: leaf.tool, input_match: inputMatch(leaf), min: leaf.min ?? 0, max: leaf.max };
-      return { name, content: frontmatter(fields) };
-    }
-    const match = leaf.match === "count" ? `count:${leaf.count}` : leaf.match;
-    const target = leaf.type === "file" ? { source: "file", path: leaf.path } : "last_message";
-    return { name, content: frontmatter({ type: "regex", pattern: leaf.pattern, flags: "u", match, target }) };
+    return {
+      id: item.id,
+      role: item.role,
+      type: item.type,
+      combine: item.type === "anyOf" ? "any" : "all",
+      graders: own.map((grader) => grader.name),
+      passOnAbsence: own.filter((grader) => grader.passOnAbsence).map((grader) => grader.name),
+      needs: controls.needs(item),
+    };
   });
+  return { checks, graders };
 }
 
 export function toPromptFile(entry) {
@@ -262,17 +317,9 @@ export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, option
         }
       }
     }
-    const checks = [...expected.checks, CONTROL_CHECK].map((item) => {
-      const graders = toGraders(item, protectedFiles);
-      for (const grader of graders) writeFileSync(join(caseOut, "graders", `${grader.name}.md`), grader.content);
-      return {
-        id: item.id,
-        role: item.role,
-        type: item.type,
-        combine: item.type === "anyOf" ? "any" : "all",
-        graders: graders.map((grader) => grader.name),
-      };
-    });
+    const planned = planChecks(caseDef.id, expected.checks, protectedFiles);
+    for (const grader of planned.graders) writeFileSync(join(caseOut, "graders", `${grader.name}.md`), grader.content);
+    const checks = planned.checks;
     cases[caseDef.id] = {
       skill: caseDef.skill,
       category: expected.category,
@@ -285,7 +332,7 @@ export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, option
   const fixtures = new Set(entries.map((entry) => entry.caseDef.fixture));
   const traceability = JSON.parse(readFileSync(join(repoRoot, "packages/traceability/package.json"), "utf8"));
   const manifest = {
-    schemaVersion: 1,
+    schemaVersion: MANIFEST_SCHEMA,
     split,
     createdAt: new Date().toISOString(),
     ...fingerprints(repoRoot, suiteRoot, split, fixtures),

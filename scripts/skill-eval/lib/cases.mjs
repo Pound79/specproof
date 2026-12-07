@@ -67,6 +67,18 @@ export function isPositiveEvidence(item) {
   return false;
 }
 
+/**
+ * 調べる対象が無くても合格する葉か（max だけの tool・not_contains・count: 0）。この種類の合格は、対象を
+ * 本当に調べた証拠にならない。score は、この種類だけで合格した判定を「測れた」に数えない。
+ */
+export function passesOnAbsence(leaf) {
+  if (leaf.type === "tool") return (leaf.min ?? 0) === 0;
+  if (leaf.type === "response" || leaf.type === "file" || leaf.type === "created") {
+    return leaf.match === "not_contains" || (leaf.match === "count" && leaf.count === 0);
+  }
+  return false;
+}
+
 function validateLeaf(where, item) {
   if (item.type === "unchanged") {
     // 土台にあるファイルのうち、パス（/ で始まる相対パス）の末尾がこの正規表現に当たるものを、

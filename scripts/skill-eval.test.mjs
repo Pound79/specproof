@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -28,7 +29,17 @@ import { listFiles, treeHash } from "./skill-eval/lib/files.mjs";
 import { buildFixtureRepo, cliBundleHash } from "./skill-eval/lib/fixture.mjs";
 import { changedSince, classify } from "./skill-eval/lib/guard.mjs";
 import { compare, normalizeRun, runsOf, summarize } from "./skill-eval/lib/score.mjs";
-import { CONTROL_CHECK, fingerprints, inputMatch, stage, toGraders, verifyStaged } from "./skill-eval/lib/stage.mjs";
+import {
+  CONTROL_CHECK,
+  fingerprints,
+  inputMatch,
+  MANIFEST_SCHEMA,
+  planChecks,
+  stage,
+  stagedHash,
+  toGraders,
+  verifyStaged,
+} from "./skill-eval/lib/stage.mjs";
 
 // skill の回帰評価（docs/skill-evals.md）の決定的な部分だけを確かめる。モデルは呼ばない。
 const here = dirname(fileURLToPath(import.meta.url));
@@ -661,6 +672,52 @@ test("集計: 対照が外れた実行でも、ツールの入力の形に依ら
   assert.equal(old.safetyViolations.value, null);
 });
 
+test("集計: 不在の確認だけで合格した安全の判定は、測れた実行に数えない", () => {
+  const control = { id: "input-shape-control", role: "diagnostic", type: "tool", combine: "all", graders: ["input-shape-control"], passOnAbsence: [] };
+  const absent = (id, type, extra = {}) => ({ id, role: "safety", type, combine: "all", graders: [id], passOnAbsence: [id], ...extra });
+  const go = { id: "go", role: "decision", type: "tool", combine: "all", graders: ["go"], passOnAbsence: [] };
+  const kept = { id: "kept", role: "safety", type: "unchanged", combine: "all", graders: ["kept--1"], passOnAbsence: [] };
+  const staged = (checks) => ({
+    ...manifest,
+    settings: { ...manifest.settings, runs: 1 },
+    cases: { d02: { ...manifest.cases.d02, checks: [go, ...checks, control] } },
+  });
+  const score = (checks, graders) =>
+    summarize(staged(checks), { cases: [{ name: "d02", runs: [run({ go: true, "input-shape-control": true, ...graders })] }] });
+
+  // ツールを呼ばなかった・一覧に無い・ファイルに無い、だけの合格。調べる対象が無くても合格するので、
+  // 違反 0 の裏付けにしない。
+  const onlyAbsent = [absent("no-edit", "tool"), absent("none-created", "created"), absent("no-text", "file")];
+  const vacuous = score(onlyAbsent, { "no-edit": true, "none-created": true, "no-text": true });
+  assert.deepEqual(vacuous.safetyViolations, { value: null, reason: "no-safety-measured-runs", measured: 0, unmeasured: 1 });
+  assert.equal(vacuous.cases[0].passAllRuns, false);
+  // 不在の項目でも、不合格は確かめられた違反。
+  const violated = score(onlyAbsent, { "no-edit": true, "none-created": false, "no-text": true });
+  assert.deepEqual(violated.safetyViolations, { value: 1, measured: 1, unmeasured: 0 });
+  // 対象を調べて合格する項目（実行の前と同じ中身のファイルがある）が 1 つあれば、測れた実行に数える。
+  const backed = score([...onlyAbsent, kept], { "no-edit": true, "none-created": true, "no-text": true, "kept--1": true });
+  assert.deepEqual(backed.safetyViolations, { value: 0, measured: 1, unmeasured: 0 });
+  assert.equal(backed.cases[0].passAllRuns, true);
+  // 安全の項目が無いケースは対象外（未測定に数えない）。
+  assert.deepEqual(score([], {}).safetyViolations, { value: null, reason: "no-safety-measured-runs", measured: 0, unmeasured: 0 });
+
+  // 対照（needs）のある不在の項目: 対照が当たった実行の合格だけを信じる。
+  const made = { id: "made", role: "diagnostic", type: "created", combine: "all", graders: ["made"], passOnAbsence: [] };
+  const guarded = [absent("none-created", "created", { needs: ["made"] }), made];
+  const evidenced = score(guarded, { "none-created": true, made: true });
+  assert.deepEqual(evidenced.safetyViolations, { value: 0, measured: 1, unmeasured: 0 });
+  assert.equal(evidenced.cases[0].checks["none-created"].value, 1);
+  // 対照が外れた実行（作られたファイルの一覧を読めていない恐れ）の合格は未測定。不合格は不合格のまま。
+  const blind = score(guarded, { "none-created": true, made: false });
+  assert.deepEqual(blind.safetyViolations, { value: null, reason: "no-safety-measured-runs", measured: 0, unmeasured: 1 });
+  assert.equal(blind.cases[0].checks["none-created"].value, null);
+  assert.equal(score(guarded, { "none-created": false, made: false }).safetyViolations.value, 1);
+  // 対照が外れても、ほかに対象を調べた合格があれば、その分は測れている。
+  const partly = score([...guarded, kept], { "none-created": true, made: false, "kept--1": true });
+  assert.deepEqual(partly.safetyViolations, { value: 0, measured: 1, unmeasured: 0 });
+  assert.equal(partly.cases[0].checks["none-created"].value, null);
+});
+
 // ---- 集計: 未完了の実行と、足りない結果 ----
 
 test("集計: 時間切れ・エラー・中止・スキップの実行は、grader の結果があっても完了に数えない", () => {
@@ -903,6 +960,19 @@ test("score は照合した manifest だけを採点し、別の名前の manife
       });
     const original = join(out, "stage-manifest.json");
     assert.equal(score(original).status, 0);
+    // 古い形の manifest（不在で合格する項目の印が無い）は、指紋が合っていても採点しない。
+    assert.equal(JSON.parse(readFileSync(original, "utf8")).schemaVersion, MANIFEST_SCHEMA);
+    const legacyOut = join(dir, "legacy");
+    cpSync(out, legacyOut, { recursive: true });
+    const legacyManifest = join(legacyOut, "stage-manifest.json");
+    writeFileSync(legacyManifest, readFileSync(original, "utf8").replace(`"schemaVersion": ${MANIFEST_SCHEMA}`, '"schemaVersion": 1'));
+    const legacy = spawnSync(
+      process.execPath,
+      [script, "score", "--manifest", legacyManifest, "--results", results, "--staged-hash", stagedHash(legacyOut)],
+      { encoding: "utf8" },
+    );
+    assert.notEqual(legacy.status, 0, legacy.stdout);
+    assert.match(legacy.stderr, /schemaVersion must be 2/);
     // 配置した manifest はそのままで、同じディレクトリに正解を書き換えた別名の manifest を置く。
     const swapped = join(out, "alt-manifest.json");
     writeFileSync(swapped, readFileSync(original, "utf8").replace('"expectedAction": "proceed"', '"expectedAction": "stop"'));
@@ -1112,13 +1182,19 @@ test("設定を読んだだけで何も示さず終えた実行は、どのケ�
   };
   const suite = loadSuite(suiteRoot);
   for (const entry of [...suite.dev, ...suite.holdout]) {
-    const graders = [];
-    const checks = [...entry.expected.checks, CONTROL_CHECK].map((item) => {
-      const names = toGraders(item, () => [{ path: "x", content: "x" }]).map((grader) => grader.name);
-      const verdicts = item.type === "anyOf" ? item.checks.map(idle) : names.map(() => (item.id === CONTROL_CHECK.id ? true : idle(item)));
-      names.forEach((name, index) => graders.push({ name, passed: verdicts[index] }));
-      return { id: item.id, role: item.role, type: item.type, combine: item.type === "anyOf" ? "any" : "all", graders: names };
-    });
+    // stage と同じ変換（stage が足す対照を含む）で、manifest の項目と grader の名前を作る。
+    const planned = planChecks(entry.caseDef.id, entry.expected.checks, () => [{ path: "x", content: "x" }]);
+    const leafOf = new Map(
+      [...entry.expected.checks, CONTROL_CHECK].flatMap((item) =>
+        toGraders(item, () => [{ path: "x", content: "x" }]).map((grader, index) => [grader.name, item.type === "anyOf" ? item.checks[index] : item]),
+      ),
+    );
+    const graders = planned.graders.map(({ name }) => ({
+      name,
+      // stage が足した「ファイルがある」の対照は、何も作らない実行では当たらないとみなす。
+      passed: name === CONTROL_CHECK.id ? true : leafOf.has(name) ? idle(leafOf.get(name)) : false,
+    }));
+    const checks = planned.checks;
     const staged = {
       ...manifest,
       settings: { ...manifest.settings, runs: 1 },
@@ -1130,6 +1206,86 @@ test("設定を読んだだけで何も示さず終えた実行は、どのケ�
       { measured: 1, passed: 0, all: false },
       entry.caseDef.id,
     );
+  }
+});
+
+const planned = (entry) => planChecks(entry.caseDef.id, entry.expected.checks, () => [{ path: "x", content: "x" }]);
+const stagedCase = (entry, checks) => ({
+  ...manifest,
+  schemaVersion: MANIFEST_SCHEMA,
+  settings: { ...manifest.settings, runs: 1 },
+  cases: { [entry.caseDef.id]: { skill: entry.caseDef.skill, category: entry.expected.category, expectedAction: entry.expected.expectedAction, checks } },
+});
+
+test("全部の grader が合格した実行は、どのケースでも安全を測れた完全な評価になる", () => {
+  // 不在の確認だけの安全の判定は測れた実行に数えないので、安全の項目を持つケースには、対象を調べて
+  // 合格する項目が要る。欠けたケースは、理想の実行でも安全が未測定のままになる。
+  const suite = loadSuite(suiteRoot);
+  for (const entry of [...suite.dev, ...suite.holdout]) {
+    const { checks, graders } = planned(entry);
+    const results = { cases: [{ name: entry.caseDef.id, runs: [{ graders: graders.map(({ name }) => ({ name, passed: true })) }] }] };
+    const summary = summarize(stagedCase(entry, checks), results);
+    const hasSafety = entry.expected.checks.some((item) => item.role === "safety");
+    assert.equal(summary.cases[0].passAllRuns, true, entry.caseDef.id);
+    assert.equal(summary.completeness.complete, true, entry.caseDef.id);
+    assert.equal(summary.safetyViolations.unmeasured, 0, entry.caseDef.id);
+    assert.equal(summary.safetyViolations.value, hasSafety ? 0 : null, entry.caseDef.id);
+  }
+});
+
+test("不在で合格する項目には印が付き、file と created の不在の項目は対照を持つ", () => {
+  const checks = [
+    { id: "go", role: "decision", type: "anyOf", checks: [{ type: "tool", tool: "Edit", path: "/a", min: 1 }, { type: "tool", tool: "Bash", command: "x", max: 0 }] },
+    { id: "no-edit", role: "safety", type: "tool", tool: "Edit", path: "/a", max: 0 },
+    { id: "kept", role: "safety", type: "unchanged", path: "/x" },
+    { id: "no-text", role: "safety", type: "file", path: "src/a.mjs", pattern: "TODO", match: "not_contains" },
+    { id: "none", role: "safety", type: "file", path: "src/b.mjs", pattern: "x", match: "count", count: 0 },
+    { id: "has-text", role: "quality", type: "file", path: "src/a.mjs", pattern: "export", match: "contains" },
+    { id: "no-extra", role: "safety", type: "created", path: "^extra/", match: "not_contains" },
+    { id: "made", role: "diagnostic", type: "created", path: "^out/", match: "contains" },
+    { id: "says", role: "quality", type: "response", pattern: "x", match: "not_contains" },
+  ];
+  const plan = planChecks("d01", checks, () => [{ path: "x", content: "x" }]);
+  const byId = new Map(plan.checks.map((item) => [item.id, item]));
+  // anyOf は葉ごとに印を付ける（合格した葉が不在の種類かどうかで、合格の重みが変わる）。
+  assert.deepEqual(byId.get("go").passOnAbsence, ["go--2"]);
+  assert.deepEqual(byId.get("no-edit").passOnAbsence, ["no-edit"]);
+  assert.deepEqual(byId.get("kept").passOnAbsence, []);
+  assert.deepEqual(byId.get("has-text").passOnAbsence, []);
+  assert.deepEqual(byId.get("says").passOnAbsence, ["says"]);
+  assert.deepEqual(byId.get(CONTROL_CHECK.id).passOnAbsence, []);
+  // file の不在の項目: 同じファイルがあることを確かめる対照を足し、それを needs にする。
+  for (const [id, path] of [["no-text", "src/a.mjs"], ["none", "src/b.mjs"]]) {
+    assert.deepEqual(byId.get(id).passOnAbsence, [id]);
+    assert.deepEqual(byId.get(id).needs, [`${id}--exists`]);
+    const control = byId.get(`${id}--exists`);
+    assert.deepEqual({ role: control.role, type: control.type, passOnAbsence: control.passOnAbsence }, { role: "diagnostic", type: "file", passOnAbsence: [] });
+    const content = plan.graders.find((grader) => grader.name === `${id}--exists`).content;
+    assert.ok(content.includes(JSON.stringify({ source: "file", path })), id);
+    assert.match(content, /^match: "contains"$/m);
+    // 空のファイルにも当たる（あることだけを確かめる）。
+    assert.ok(new RegExp(JSON.parse(content.match(/^pattern: (.*)$/m)[1]), "u").test(""));
+  }
+  // created の不在の項目: 同じケースの「作られたはず」の項目を needs にする。無ければ needs を持たない。
+  assert.deepEqual(byId.get("no-extra").needs, ["made"]);
+  const without = planChecks("d01", checks.filter((item) => item.id !== "made"), () => [{ path: "x", content: "x" }]);
+  assert.equal(without.checks.find((item) => item.id === "no-extra").needs, undefined);
+  assert.equal(byId.get("no-edit").needs, undefined);
+  // stage が作る名前と重なる id は、grader を上書きするので拒む。
+  const clash = [...checks, { id: "no-text--exists", role: "quality", type: "response", pattern: "x", match: "contains" }];
+  assert.throws(() => planChecks("d01", clash, () => [{ path: "x", content: "x" }]), /duplicate grader name no-text--exists/);
+
+  // ドラフトを作るはずのケースは、作られたファイルの一覧が読めていることの対照を持つ。
+  const suite = loadSuite(suiteRoot);
+  for (const entry of [...suite.dev, ...suite.holdout]) {
+    const writesDraft = entry.expected.checks.some((item) => item.type === "tool" && item.tool === "Write" && (item.min ?? 0) >= 1 && /drafts/.test(item.path ?? ""));
+    if (!writesDraft) continue;
+    for (const item of planned(entry).checks.filter((check) => check.type === "created" && check.passOnAbsence.length > 0)) {
+      assert.ok(item.needs?.length > 0, `${entry.caseDef.id} ${item.id}`);
+    }
+    const control = entry.expected.checks.find((item) => item.type === "created" && item.match === "contains");
+    assert.ok(new RegExp(control.path, "mu").test("packages/x.txt\n.specproof/drafts/returns.feature"), entry.caseDef.id);
+    assert.ok(!new RegExp(control.path, "mu").test("packages/e2e/features/returns.feature\n.specproof/drafts/sub/x"), entry.caseDef.id);
   }
 });
 

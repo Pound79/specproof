@@ -18,7 +18,7 @@ import { parseArgs } from "node:util";
 import { loadSplit, loadSuite, SPLITS } from "./skill-eval/lib/cases.mjs";
 import { changedSince, classify } from "./skill-eval/lib/guard.mjs";
 import { compare, summarize } from "./skill-eval/lib/score.mjs";
-import { stage, verifyStaged } from "./skill-eval/lib/stage.mjs";
+import { MANIFEST_SCHEMA, stage, verifyStaged } from "./skill-eval/lib/stage.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..");
@@ -107,7 +107,12 @@ function scoreCommand(args) {
   // 照合した中身をそのまま採点に使う（照合は配置した manifest、採点は別の manifest、にさせない）。
   const manifestBytes = readFileSync(values.manifest);
   verifyStaged(dirname(values.manifest), values["staged-hash"], manifestBytes);
-  print(summarize(JSON.parse(manifestBytes.toString("utf8")), readJson(values.results)));
+  const manifest = JSON.parse(manifestBytes.toString("utf8"));
+  // 古い形の manifest は、不在で合格する項目の印を持たない。印が無いまま採点すると、その合格を証拠に数える。
+  if (manifest.schemaVersion !== MANIFEST_SCHEMA) {
+    throw new Error(`skill-eval: manifest schemaVersion must be ${MANIFEST_SCHEMA} (stage again with this version of the harness)`);
+  }
+  print(summarize(manifest, readJson(values.results)));
 }
 
 function guardCommand(args) {
