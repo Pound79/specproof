@@ -197,7 +197,11 @@ and counts it in `runs.controlFailed`.
 - The status is read from both `status` and `outcome`. `failed` may be the status given when graders fail, so a
   run with a failing grader is counted as completed (dropping it would remove failing runs from the
   denominators). `failed` without any failing grader, and a status field that is present but empty, are treated
-  as an unknown status. The status values are to be confirmed by calibration.
+  as an unknown status, and so are other statuses that merely contain `fail` (such as `auth_failed`) and
+  statuses that are not strings. The status values are to be confirmed by calibration.
+- `partial` and `partialReason` of the whole result mean a result that stopped early whenever they hold a value
+  other than absent, `false` or `null`. A grader result with `skipped: true` or a non-empty `error` is
+  unmeasured.
 - Runs that did not execute (skipped, cancelled and so on) are not counted as completed; they appear in
   `runs.notRun`.
 - Decision and safety are counted separately. A run whose decision is known counts toward misses and false
@@ -336,7 +340,9 @@ Model runs are billed, so a person runs them locally after approval. CI runs onl
    node scripts/skill-eval.mjs compare <before>.json <after>.json
    ```
 
-Results and records are local and are not tracked in the repository.
+Results and records are local and are not tracked in the repository. Keep the record (the output of `score`)
+outside the output directory. `compare` trusts the contents of the records, so a record kept where the model
+under evaluation can reach it can be rewritten.
 
 ### The run environment
 
@@ -424,7 +430,9 @@ calibration.
   graders (see "How far the results can be trusted").
 - `created` with `not_contains` that has no control (such as `no-file-created` in stop cases) cannot confirm, per
   run, that the list of created files was read. Until calibration confirms the form of the list, a ban on
-  creating files is less certain than `unchanged`.
+  creating files is less certain than `unchanged`. Because the form of the listed paths is unknown,
+  `no-file-created` leaves out `.git/` and `.specproof/drafts/` at any depth (creating something like
+  `src/.git/x` is missed).
 - A summary with even one timeout cannot be compared. For a case that keeps timing out, fix either the limit
   (`timeoutSeconds`) or the skill, then run the evaluation again.
 - `nodeVersion` and `claudeCodeVersion` are the versions at `stage` time, not when the evaluation ran. Whether
