@@ -58,13 +58,16 @@ const OK_STATUS = /^(ok|pass(ed)?|success(ful)?|succeeded|complete[d]?|done)$/;
  * 実行の状態。grader の結果があっても、時間切れ・エラー・中止・スキップを完了に数えない。
  * - 状態が無く grader の結果がある実行は完了（結果のファイルに状態の欄が無い形に備える）。
  * - fail を含む状態は、grader の不合格で付く状態かもしれない（未較正）。完了から外すと不合格の
- *   実行が分母から消えるので、grader の結果があれば完了、無ければエラーにする。
- * - 知らない状態（費用の上限での中断など）は unknown にして、完了に数えない。
+ *   実行が分母から消えるので、不合格の grader があれば完了にする。grader の結果が無ければエラー、
+ *   結果はあるのに不合格の grader が無ければ、状態と結果が食い違うので unknown にする。
+ * - 知らない状態（費用の上限での中断など）と、欄はあるのに空の状態は unknown にして、完了に数えない。
  * - error の欄に値がある実行は、状態が成功を示していても完了に数えない。
  */
-function statusOf(run, hasGraders) {
-  // status と outcome の両方を見る。どちらかが完了でない状態なら、完了に数えない。
-  const texts = [run.status, run.outcome].filter((value) => value !== undefined && value !== null && value !== "").map((value) => String(value).toLowerCase());
+function statusOf(run, graders) {
+  const hasGraders = graders.size > 0;
+  // status と outcome の両方を見る。どちらかが完了でない状態なら、完了に数えない。空の文字列は
+  // 「欄が無い」ではなく、読めない状態として残す（下の OK_STATUS に当たらず unknown になる）。
+  const texts = [run.status, run.outcome].filter((value) => value !== undefined && value !== null).map((value) => String(value).toLowerCase());
   const any = (pattern) => texts.some((text) => pattern.test(text));
   const hasError = run.error !== undefined && run.error !== null && run.error !== false && run.error !== "";
   const error = hasError && typeof run.error === "string" ? run.error : hasError && isObject(run.error) ? String(run.error.message ?? run.error.kind ?? "") : "";
@@ -73,7 +76,10 @@ function statusOf(run, hasGraders) {
   if (any(/cancel|skip|not.?run/)) return "not-run";
   // aborted は、mock に止められた実行に付く欄。
   if (any(/error|abort|crash/) || hasError || (run.aborted !== undefined && run.aborted !== null && run.aborted !== false)) return "error";
-  if (any(/fail/)) return hasGraders ? "ok" : "error";
+  if (any(/fail/)) {
+    if (!hasGraders) return "error";
+    return [...graders.values()].includes(false) && texts.every((text) => /fail/.test(text) || OK_STATUS.test(text)) ? "ok" : "unknown";
+  }
   if (texts.length === 0) return hasGraders ? "ok" : "not-run";
   return texts.every((text) => OK_STATUS.test(text)) ? "ok" : "unknown";
 }
@@ -82,7 +88,7 @@ function statusOf(run, hasGraders) {
 export function normalizeRun(run) {
   if (!isObject(run)) throw new Error("skill-eval: a run must be an object");
   const graders = gradersOf(run);
-  const status = statusOf(run, graders.size > 0);
+  const status = statusOf(run, graders);
   const input = firstNumber(run, ["usage.input_tokens", "usage.inputTokens", "inputTokens"]);
   const output = firstNumber(run, ["usage.output_tokens", "usage.outputTokens", "outputTokens"]);
   const cacheRead = firstNumber(run, ["usage.cache_read_input_tokens", "usage.cacheReadInputTokens"]) ?? 0;

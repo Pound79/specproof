@@ -807,7 +807,7 @@ test("集計: 成功の状態でも error がある実行は完了に数えず�
   assert.equal(normalizeRun({ status: "completed", outcome: "budget_exceeded", graders }).status, "unknown");
   assert.equal(normalizeRun({ status: "completed", outcome: "success", graders }).status, "ok");
   assert.equal(normalizeRun({ status: "completed", error: null, graders }).status, "ok");
-  // 空の status は outcome を見る。
+  // status が空でも、outcome が示す未実行は未実行として読む。
   assert.equal(normalizeRun({ status: "", outcome: "cancelled", graders }).status, "not-run");
   // 数でない score は合否を示さない。
   assert.equal(normalizeRun({ graders: [{ name: "no-edit", score: Number.NaN }] }).graders.get("no-edit"), null);
@@ -851,6 +851,36 @@ test("集計: 中断した結果・mock に止められた実行・判定され�
   assert.equal(judged.qualityPassRate.value, 0);
   // 秒で書かれた所要時間も読む。
   assert.equal(normalizeRun({ graders: [], durationSeconds: 1.5 }).durationMs, 1500);
+});
+
+test("集計: 不合格の grader が無い failed と、空の状態の欄は、完了に数えない", () => {
+  const passed = [{ name: "no-edit", passed: true }];
+  // failed なのに不合格の grader が無い実行は、状態と grader の結果が食い違う。合格の実行に数えない。
+  for (const status of ["failed", "FAILURE"]) {
+    assert.equal(normalizeRun({ status, graders: passed }).status, "unknown", status);
+    assert.equal(normalizeRun({ outcome: status, graders: passed }).status, "unknown", status);
+  }
+  // 合否の分からない grader だけでも、不合格の grader は無い。
+  assert.equal(normalizeRun({ status: "failed", graders: [{ name: "no-edit" }] }).status, "unknown");
+  assert.equal(
+    normalizeRun({ status: "failed", graders: [...passed, { name: "q", passed: false }] }).status,
+    "ok",
+  );
+  // 状態の欄があるのに空なら、状態を読めていない。欄の無い実行（完了）と区別する。
+  for (const blank of ["", "  "]) {
+    assert.equal(normalizeRun({ status: blank, graders: passed }).status, "unknown", JSON.stringify(blank));
+    assert.equal(normalizeRun({ outcome: blank, graders: passed }).status, "unknown", JSON.stringify(blank));
+    assert.equal(normalizeRun({ status: "completed", outcome: blank, graders: passed }).status, "unknown");
+  }
+  assert.equal(normalizeRun({ status: null, graders: passed }).status, "ok");
+
+  const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
+  for (const status of ["failed", ""]) {
+    const summary = summarize(one, { cases: [{ name: "d01", runs: [{ ...run({ "no-edit": true, q: true }), status }] }] });
+    assert.equal(summary.runs.unknownStatus, 1, JSON.stringify(status));
+    assert.equal(summary.cases[0].passAllRuns, false, JSON.stringify(status));
+    assert.equal(summary.completeness.complete, false, JSON.stringify(status));
+  }
 });
 
 // ---- 配置の照合と指紋 ----
