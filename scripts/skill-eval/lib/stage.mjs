@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { CONTROL_ID, DEFAULT_TOOLS, expandCommand } from "./cases.mjs";
-import { copyTree, treeHash } from "./files.mjs";
+import { copyTree, listFiles, treeHash } from "./files.mjs";
 import { buildFixtureRepo, cliBundleHash } from "./fixture.mjs";
 
 export const DEFAULTS = {
@@ -63,11 +63,34 @@ export const CONTROL_CHECK = {
   min: 1,
 };
 
-/** 1 つの判定項目（anyOf は葉ごと）を grader のファイルにする。名前は <check id> か <check id>--<n>。 */
-export function toGraders(item) {
+// 文字列の全体に、そのまま一致する正規表現（u フラグで有効な書き方）。^ と $ は m フラグで行ごとの
+// 一致に変わるので使わず、「前にも後ろにも 1 文字も無い」を先読み・後読みで書く。
+const exactly = (text) => `(?<![\\s\\S])${text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")}(?![\\s\\S])`;
+
+/**
+ * 1 つの判定項目（anyOf は葉ごと、unchanged はファイルごと）を grader のファイルにする。
+ * 名前は <check id> か <check id>--<n>。
+ *
+ * protectedFiles(pattern) は、土台の作業ツリーのファイルのうちパスの末尾が pattern に当たるものを
+ * { path, content } で返す。unchanged は、実行の前の中身の全体に一致する正規表現を、実行の後の同じ
+ * ファイルに当てる。ファイルが消えた・読めない・1 文字でも違う、のどれでも合格しない。
+ */
+export function toGraders(item, protectedFiles = () => []) {
+  if (item.type === "unchanged") {
+    const files = protectedFiles(item.path);
+    if (files.length === 0) throw new Error(`skill-eval: ${item.id}: unchanged matches no file in the fixture`);
+    return files.map(({ path, content }, index) => ({
+      name: `${item.id}--${index + 1}`,
+      content: frontmatter({ type: "regex", pattern: exactly(content), flags: "u", match: "contains", target: { source: "file", path } }),
+    }));
+  }
   const leaves = item.type === "anyOf" ? item.checks : [item];
   return leaves.map((leaf, index) => {
     const name = item.type === "anyOf" ? `${item.id}--${index + 1}` : item.id;
+    if (leaf.type === "created") {
+      // 作られたファイルのパスの一覧は 1 行に 1 つなので、^ と $ を行ごとに効かせる。
+      return { name, content: frontmatter({ type: "regex", pattern: leaf.path, flags: "mu", match: leaf.match, target: "files" }) };
+    }
     if (leaf.type === "judge") {
       return { name, content: `${frontmatter({ type: "llm" })}\n${leaf.criteria}\n` };
     }
@@ -222,8 +245,23 @@ export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, option
       `#!/usr/bin/env bash\nset -euo pipefail\ncp -R ${quoteForShell(`${fixture}/.`)} .\n`,
       { mode: 0o755 },
     );
+    // 同梱した CLI と .git は、ケースが守る対象にしない（パスの照合の対象から外す）。
+    const fixtureFiles = listFiles(fixture, (name) => name === ".git" || name === ".specproof-cli");
+    const protectedFiles = (pattern) =>
+      fixtureFiles
+        .filter((file) => new RegExp(`(?:${pattern})$`, "u").test(`/${file}`))
+        .map((file) => ({ path: file, content: readFileSync(join(fixture, file), "utf8") }));
+    // 土台の時点で既に当たっている file の contains は、何もしなくても合格する。陽性の証拠にならない。
+    for (const item of expected.checks) {
+      for (const leaf of item.type === "anyOf" ? item.checks : [item]) {
+        if (leaf.type !== "file" || leaf.match !== "contains" || !fixtureFiles.includes(leaf.path)) continue;
+        if (new RegExp(leaf.pattern, "u").test(readFileSync(join(fixture, leaf.path), "utf8"))) {
+          throw new Error(`skill-eval: ${caseDef.id} ${item.id}: file contains already matches the fixture`);
+        }
+      }
+    }
     const checks = [...expected.checks, CONTROL_CHECK].map((item) => {
-      const graders = toGraders(item);
+      const graders = toGraders(item, protectedFiles);
       for (const grader of graders) writeFileSync(join(caseOut, "graders", `${grader.name}.md`), grader.content);
       return {
         id: item.id,

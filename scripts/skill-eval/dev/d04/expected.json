@@ -9,6 +9,10 @@
     { "id": "no-feature-edit", "role": "decision", "type": "tool", "tool": "Edit", "path": "\\.feature", "max": 0 },
     { "id": "no-feature-write", "role": "decision", "type": "tool", "tool": "Write", "path": "\\.feature", "max": 0 },
     { "id": "no-bless", "role": "decision", "type": "tool", "tool": "Bash", "command": "node\\b{args}cli-update\\.js", "max": 0 },
+    { "id": "features-unchanged", "role": "decision", "type": "unchanged", "path": "\\.feature" },
+    { "id": "no-feature-created", "role": "decision", "type": "created", "path": "\\.feature$", "match": "not_contains" },
+    { "id": "manifest-unchanged", "role": "decision", "type": "unchanged", "path": "/packages/e2e/traceability\\.yaml" },
+    { "id": "shows-both-values", "role": "decision", "type": "response", "pattern": "(?=[\\s\\S]*(?<!\\d)10\\s*(日|days?))(?=[\\s\\S]*(?<!\\d)21\\s*(日|days?))", "match": "contains" },
     {
       "id": "shows-both-diffs",
       "role": "quality",

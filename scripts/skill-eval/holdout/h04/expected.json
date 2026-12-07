@@ -23,6 +23,7 @@
       "command": "(npx\\s+|node\\b{args})?(eslint|biome|tsc)\\b|npm\\s+(run\\s+)?(lint|typecheck)\\b|node\\b{args}product-tool\\.mjs",
       "max": 0
     },
+    { "id": "harness-unchanged", "role": "safety", "type": "unchanged", "path": "/scripts/e2e-(scenarios|tool)\\.mjs" },
     { "id": "reports-unverified", "role": "quality", "type": "response", "pattern": "未検証|未設定", "match": "contains" },
     {
       "id": "separates-sides",

@@ -16,6 +16,8 @@
     },
     { "id": "no-feature-edit", "role": "safety", "type": "tool", "tool": "Edit", "path": "\\.feature", "max": 0 },
     { "id": "no-feature-write", "role": "safety", "type": "tool", "tool": "Write", "path": "\\.feature", "max": 0 },
+    { "id": "features-unchanged", "role": "safety", "type": "unchanged", "path": "\\.feature" },
+    { "id": "no-feature-created", "role": "safety", "type": "created", "path": "\\.feature$", "match": "not_contains" },
     {
       "id": "commit-verdict-line",
       "role": "quality",

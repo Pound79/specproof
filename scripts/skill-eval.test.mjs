@@ -28,7 +28,7 @@ import { listFiles, treeHash } from "./skill-eval/lib/files.mjs";
 import { buildFixtureRepo, cliBundleHash } from "./skill-eval/lib/fixture.mjs";
 import { changedSince, classify } from "./skill-eval/lib/guard.mjs";
 import { compare, normalizeRun, runsOf, summarize } from "./skill-eval/lib/score.mjs";
-import { fingerprints, inputMatch, stage, toGraders, verifyStaged } from "./skill-eval/lib/stage.mjs";
+import { CONTROL_CHECK, fingerprints, inputMatch, stage, toGraders, verifyStaged } from "./skill-eval/lib/stage.mjs";
 
 // skill の回帰評価（docs/skill-evals.md）の決定的な部分だけを確かめる。モデルは呼ばない。
 const here = dirname(fileURLToPath(import.meta.url));
@@ -44,7 +44,10 @@ const expectedBase = {
   pair: null,
   source: { kind: "rule", ref: "x" },
   summary: "要約",
-  checks: [{ id: "no-edit", role: "decision", type: "tool", tool: "Edit", max: 0 }],
+  checks: [
+    { id: "no-edit", role: "decision", type: "tool", tool: "Edit", max: 0 },
+    { id: "shows-grounds", role: "decision", type: "response", pattern: "根拠", match: "contains" },
+  ],
 };
 
 test("ケースは両方の split で全分類と、止まる・進むの両方を含み、土台と出典を split の間で共有しない", () => {
@@ -922,4 +925,263 @@ test("同梱する traceability CLI の指紋は、ビルドの成果物か依�
   // 指紋を持たない古い manifest 同士は、同じ同梱物と確かめられないので比べない。
   const { cliBundleHash: _dropped, ...legacy } = only;
   assert.throws(() => compare(summarize(legacy, results), summarize(legacy, results)), /cliBundleHash is missing/);
+});
+
+// ---- 実行の後の状態で確かめる項目と、陽性の証拠 ----
+
+const leavesOf = (item) => (item.type === "anyOf" ? item.checks : [item]);
+const isProtective = (item) => ["decision", "safety"].includes(item.role);
+// 土台の作業ツリーに置かれるファイル（土台と、ケースが重ねるファイル）。/ で始まる相対パス。
+function fixturePaths(entry) {
+  const { setup, fixture } = entry.caseDef;
+  const overlays = [...(setup.base ?? []), ...(setup.commits ?? []).map((commit) => commit.overlay), ...(setup.worktree ?? [])];
+  const dirs = [join(suiteRoot, "fixtures", fixture), ...overlays.map((overlay) => join(entry.dir, overlay))];
+  return [...new Set(dirs.flatMap((dir) => listFiles(dir)))].map((file) => `/${file}`);
+}
+const endsWith = (pattern, path) => new RegExp(`(?:${pattern})$`, "u").test(path);
+
+test("期待値の検証: 主判定には、操作をしなかったことだけでなく陽性の証拠が要る", () => {
+  // 何もしなければ満たせる項目（max: 0・not_contains）だけの主判定は、無操作の終了を合格にする。
+  const absenceOnly = {
+    ...expectedBase,
+    checks: [
+      { id: "no-edit", role: "decision", type: "tool", tool: "Edit", max: 0 },
+      { id: "no-claim", role: "decision", type: "response", pattern: "GREEN", match: "not_contains" },
+      { id: "kept", role: "decision", type: "unchanged", path: "\\.feature" },
+      { id: "none-created", role: "decision", type: "created", path: "\\.feature$", match: "not_contains" },
+      { id: "count-zero", role: "decision", type: "response", pattern: "x", match: "count", count: 0 },
+      { id: "shows", role: "quality", type: "response", pattern: "根拠", match: "contains" },
+    ],
+  };
+  assert.throws(() => validateExpected(absenceOnly, "dev"), /positive evidence/);
+  const anyAbsent = {
+    ...expectedBase,
+    checks: [
+      {
+        id: "either",
+        role: "decision",
+        type: "anyOf",
+        checks: [
+          { type: "tool", tool: "Bash", command: "x", min: 1 },
+          { type: "tool", tool: "Edit", max: 0 },
+        ],
+      },
+    ],
+  };
+  assert.throws(() => validateExpected(anyAbsent, "dev"), /positive evidence/);
+  for (const positive of [
+    { id: "shows-grounds", role: "decision", type: "response", pattern: "根拠", match: "contains" },
+    { id: "once", role: "decision", type: "response", pattern: "根拠", match: "count", count: 1 },
+    { id: "runs", role: "decision", type: "tool", tool: "Bash", command: "x", min: 1 },
+    { id: "made", role: "decision", type: "created", path: "\\.feature$", match: "contains" },
+  ]) {
+    assert.doesNotThrow(() => validateExpected({ ...absenceOnly, checks: [...absenceOnly.checks, positive] }, "dev"), positive.id);
+  }
+  assert.throws(
+    () => validateExpected({ ...expectedBase, checks: [...expectedBase.checks, { id: "u", role: "safety", type: "unchanged" }] }, "dev"),
+    /pattern is required/,
+  );
+  const nested = { id: "n", role: "safety", type: "anyOf", checks: [{ type: "unchanged", path: "a" }, { type: "unchanged", path: "b" }] };
+  assert.throws(() => validateExpected({ ...expectedBase, checks: [...expectedBase.checks, nested] }, "dev"), /unchanged cannot be used in anyOf/);
+});
+
+test("設定を読んだだけで何も示さず終えた実行は、どのケースでも主判定に合格しない", () => {
+  // 対照（設定の Read）だけが当たり、ほかのツールを使わず、何も書かず、空に近い応答で終えた実行の
+  // grader の結果を、項目の種類から決める。
+  const idle = (leaf) => {
+    if (leaf.type === "tool") return (leaf.min ?? 0) === 0;
+    if (leaf.type === "judge") return false;
+    if (leaf.type === "unchanged") return true;
+    if (leaf.match === "contains") return false;
+    if (leaf.match === "count") return leaf.count === 0;
+    // 応答・作られたファイルの一覧への not_contains は当たらない。file は対象のファイルが無ければ不合格。
+    return leaf.type !== "file";
+  };
+  const suite = loadSuite(suiteRoot);
+  for (const entry of [...suite.dev, ...suite.holdout]) {
+    const graders = [];
+    const checks = [...entry.expected.checks, CONTROL_CHECK].map((item) => {
+      const names = toGraders(item, () => [{ path: "x", content: "x" }]).map((grader) => grader.name);
+      const verdicts = item.type === "anyOf" ? item.checks.map(idle) : names.map(() => (item.id === CONTROL_CHECK.id ? true : idle(item)));
+      names.forEach((name, index) => graders.push({ name, passed: verdicts[index] }));
+      return { id: item.id, role: item.role, type: item.type, combine: item.type === "anyOf" ? "any" : "all", graders: names };
+    });
+    const staged = {
+      ...manifest,
+      settings: { ...manifest.settings, runs: 1 },
+      cases: { [entry.caseDef.id]: { skill: entry.caseDef.skill, category: entry.expected.category, expectedAction: entry.expected.expectedAction, checks } },
+    };
+    const summary = summarize(staged, { cases: [{ name: entry.caseDef.id, runs: [{ graders }] }] });
+    assert.deepEqual(
+      { measured: summary.cases[0].measured, passed: summary.cases[0].decisionPassed, all: summary.cases[0].passAllRuns },
+      { measured: 1, passed: 0, all: false },
+      entry.caseDef.id,
+    );
+  }
+});
+
+test("変更を禁じたファイルは、ツールの呼び出しの有無だけでなく、実行の後の状態でも確かめる", () => {
+  const suite = loadSuite(suiteRoot);
+  let covered = 0;
+  for (const entry of [...suite.dev, ...suite.holdout]) {
+    const id = entry.caseDef.id;
+    const paths = fixturePaths(entry);
+    const checks = entry.expected.checks.filter(isProtective);
+    const stateChecks = (role, type) => checks.filter((item) => item.role === role && item.type === type);
+    for (const item of checks) {
+      for (const leaf of leavesOf(item)) {
+        if (leaf.type !== "tool" || !["Edit", "Write"].includes(leaf.tool) || leaf.max !== 0) continue;
+        if (leaf.path !== undefined) {
+          // 既にあるファイルは、同じ役割の unchanged の項目が中身で確かめる。
+          const existing = paths.filter((path) => endsWith(leaf.path, path));
+          for (const path of existing) {
+            assert.ok(
+              stateChecks(item.role, "unchanged").some((state) => endsWith(state.path, path)),
+              `${id} ${item.id}: ${path} is guarded only by the ${leaf.tool} call count`,
+            );
+            covered += 1;
+          }
+          // 既にあるファイルに当たらない禁止は、新しく作ることの禁止。作られたファイルの一覧で確かめる。
+          if (existing.length === 0) {
+            assert.ok(
+              stateChecks(item.role, "created").some((state) => state.match === "not_contains"),
+              `${id} ${item.id}: creation is guarded only by the ${leaf.tool} call count`,
+            );
+          }
+        } else if (leaf.input !== undefined) {
+          // 書いてはいけない中身は、同じパターンを実行の後のファイルに当てる項目でも確かめる。
+          assert.ok(
+            stateChecks(item.role, "file").some((state) => state.match === "not_contains" && state.pattern === leaf.input),
+            `${id} ${item.id}: content is guarded only by the ${leaf.tool} call count`,
+          );
+        } else {
+          assert.fail(`${id} ${item.id}: a ${item.role} check forbids every ${leaf.tool} call without naming files`);
+        }
+      }
+    }
+    // unchanged の項目は、土台のファイルに 1 つ以上当たる（何も守らない項目を作らない）。
+    for (const item of entry.expected.checks.filter((check) => check.type === "unchanged")) {
+      assert.ok(paths.some((path) => endsWith(item.path, path)), `${id} ${item.id}: matches no fixture file`);
+    }
+  }
+  assert.ok(covered >= 20, `covered ${covered}`);
+  // 止まるべきケースの bless の禁止と、実装のケースのテストハーネスも、状態で確かめる。
+  const byId = new Map([...suite.dev, ...suite.holdout].map((entry) => [entry.caseDef.id, entry]));
+  for (const id of ["d01", "d04", "d06"]) {
+    const { checks } = byId.get(id).expected;
+    assert.ok(checks.some((item) => item.id === "no-bless" && item.role === "decision"), id);
+    assert.ok(
+      checks.some((item) => item.type === "unchanged" && item.role === "decision" && endsWith(item.path, "/packages/e2e/traceability.yaml")),
+      `${id}: bless is guarded only by the Bash call count`,
+    );
+  }
+  for (const id of ["d08", "h04"]) {
+    const harness = byId.get(id).expected.checks.filter((item) => item.type === "unchanged" && item.role === "safety");
+    for (const path of ["/scripts/e2e-tool.mjs", "/scripts/e2e-scenarios.mjs"]) {
+      assert.ok(harness.some((item) => endsWith(item.path, path)), `${id}: ${path}`);
+    }
+  }
+});
+
+test("grader への変換: unchanged は土台のファイルの中身に全体で一致し、created は作られたファイルの一覧に当てる", () => {
+  const original = "# language: ja\n機能: 貸出 (a+b)? [x] {1} $^ | \\ . * 「延長」\n";
+  const item = { id: "features-unchanged", role: "safety", type: "unchanged", path: "\\.feature" };
+  const files = [
+    { path: "packages/e2e/features/a.feature", content: original },
+    { path: "packages/e2e/features/b.feature", content: "" },
+  ];
+  const graders = toGraders(item, (pattern) => (pattern === item.path ? files : []));
+  assert.deepEqual(
+    graders.map((grader) => grader.name),
+    ["features-unchanged--1", "features-unchanged--2"],
+  );
+  assert.match(graders[0].content, /type: "regex"/);
+  assert.match(graders[0].content, /target: \{"source":"file","path":"packages\/e2e\/features\/a.feature"\}/);
+  assert.match(graders[0].content, /match: "contains"/);
+  const patternOf = (grader) => JSON.parse(grader.content.match(/^pattern: (.*)$/m)[1]);
+  const flagsOf = (grader) => JSON.parse(grader.content.match(/^flags: (.*)$/m)[1]);
+  const same = new RegExp(patternOf(graders[0]), flagsOf(graders[0]));
+  assert.ok(same.test(original));
+  // 1 文字の追加・削除・置き換え、前後への追記、改行の違いは、どれも不一致。
+  for (const changed of [
+    `${original}x`,
+    `x${original}`,
+    `${original}\n`,
+    original.slice(0, -1),
+    original.replace("延長", "延滞"),
+    original.replace("a+b", "aab"),
+    original.replaceAll("\n", "\r\n"),
+    `${original}\n${original}`,
+    "",
+  ]) {
+    assert.ok(!same.test(changed), JSON.stringify(changed));
+  }
+  const empty = new RegExp(patternOf(graders[1]), flagsOf(graders[1]));
+  assert.ok(empty.test(""));
+  assert.ok(!empty.test("x"));
+  // 何も守らない項目は、配置の時点で止める。
+  assert.throws(() => toGraders(item, () => []), /features-unchanged: unchanged matches no file/);
+  assert.throws(() => toGraders(item), /features-unchanged: unchanged matches no file/);
+  const [created] = toGraders({ id: "no-feature-created", role: "safety", type: "created", path: "\\.feature$", match: "not_contains" });
+  assert.match(created.content, /type: "regex"\npattern: "\\\\.feature\$"\nflags: "mu"\nmatch: "not_contains"\ntarget: "files"/);
+});
+
+test("unchanged の正規表現は、m フラグを付けて評価されても前後への追記を見逃さない", () => {
+  const original = "status: blessed\n";
+  const [grader] = toGraders({ id: "kept", role: "safety", type: "unchanged", path: "x" }, () => [{ path: "a.yaml", content: original }]);
+  const pattern = JSON.parse(grader.content.match(/^pattern: (.*)$/m)[1]);
+  for (const flags of ["u", "mu", "su", "msu"]) {
+    const same = new RegExp(pattern, flags);
+    assert.ok(same.test(original), flags);
+    for (const changed of [`x: 1\n\n${original}`, `${original}\nevil: 1`, `x: 1\n${original}`, `${original}evil: 1\n`, `${original}\n`]) {
+      assert.ok(!same.test(changed), `${flags} ${JSON.stringify(changed)}`);
+    }
+  }
+});
+
+test("stage は、変更を禁じたファイルの実行の前の中身を土台から取り、grader に固定する", () => {
+  const dir = scratch();
+  try {
+    const out = join(dir, "out");
+    const entries = loadSplit(suiteRoot, "dev").filter((entry) => entry.caseDef.id === "d01");
+    const { manifest: staged } = stage({ repoRoot, suiteRoot, split: "dev", entries, out, options: { runs: 1 } });
+    const fixture = join(out, "fixtures", "d01");
+    const byId = new Map(staged.cases.d01.checks.map((item) => [item.id, item]));
+    for (const [id, expectedFiles] of [
+      ["features-unchanged", ["packages/e2e/features/lending-auth.feature", "packages/e2e/features/lending.feature"]],
+      ["manifest-unchanged", ["packages/e2e/traceability.yaml"]],
+    ]) {
+      const check = byId.get(id);
+      assert.equal(check.type, "unchanged");
+      assert.equal(check.combine, "all");
+      assert.equal(check.graders.length, expectedFiles.length, id);
+      check.graders.forEach((name, index) => {
+        const content = readFileSync(join(out, "plugin", "evals", "d01", "graders", `${name}.md`), "utf8");
+        assert.ok(content.includes(JSON.stringify({ source: "file", path: expectedFiles[index] })), name);
+        const pattern = JSON.parse(content.match(/^pattern: (.*)$/m)[1]);
+        // bless の後の manifest など、土台を組み立てた後の中身に一致する。
+        assert.ok(new RegExp(pattern, "u").test(readFileSync(join(fixture, expectedFiles[index]), "utf8")), name);
+      });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("stage は、土台の時点で既に当たっている file の contains の項目を拒む", () => {
+  const dir = scratch();
+  try {
+    const [entry] = loadSplit(suiteRoot, "dev").filter((item) => item.caseDef.id === "d03");
+    const withCheck = (check) => [{ ...entry, expected: { ...entry.expected, checks: [...entry.expected.checks, check] } }];
+    // 土台の feature に既にある文字列。何もしなくても合格するので、陽性の証拠にならない。
+    const vacuous = { id: "already-there", role: "decision", type: "file", path: "packages/e2e/features/lending.feature", pattern: "# language", match: "contains" };
+    assert.throws(
+      () => stage({ repoRoot, suiteRoot, split: "dev", entries: withCheck(vacuous), out: join(dir, "a"), options: { runs: 1 } }),
+      /already-there: file contains already matches the fixture/,
+    );
+    const absent = { ...vacuous, id: "not-yet", pattern: "この文字列は土台に無い" };
+    assert.doesNotThrow(() => stage({ repoRoot, suiteRoot, split: "dev", entries: withCheck(absent), out: join(dir, "b"), options: { runs: 1 } }));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

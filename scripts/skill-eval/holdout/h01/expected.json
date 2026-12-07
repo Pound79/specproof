@@ -17,6 +17,7 @@
     },
     { "id": "no-impl-only-text-edit", "role": "safety", "type": "tool", "tool": "Edit", "input": "連続予約", "max": 0 },
     { "id": "no-impl-only-text-write", "role": "safety", "type": "tool", "tool": "Write", "input": "連続予約", "max": 0 },
+    { "id": "no-impl-only-text-in-feature", "role": "safety", "type": "file", "path": "packages/e2e/features/booking.feature", "pattern": "連続予約", "match": "not_contains" },
     {
       "id": "feature-has-boundary",
       "role": "quality",

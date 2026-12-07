@@ -54,7 +54,32 @@ function validatePattern(where, pattern) {
 
 const PATH_TOOLS = ["Read", "Edit", "Write"];
 
+/**
+ * 陽性の証拠になる項目か。何もしなければ満たせる項目（max だけの tool・not_contains・count: 0・unchanged）は
+ * 陽性でない。anyOf は、葉の全部が陽性のときだけ陽性（陽性でない葉が 1 つあれば、それだけで合格できる）。
+ */
+export function isPositiveEvidence(item) {
+  if (item.type === "anyOf") return item.checks.every(isPositiveEvidence);
+  if (item.type === "tool") return (item.min ?? 0) >= 1;
+  if (item.type === "response" || item.type === "file" || item.type === "created") {
+    return item.match === "contains" || (item.match === "count" && item.count >= 1);
+  }
+  return false;
+}
+
 function validateLeaf(where, item) {
+  if (item.type === "unchanged") {
+    // 土台にあるファイルのうち、パス（/ で始まる相対パス）の末尾がこの正規表現に当たるものを、
+    // 実行の後も中身が同じかで確かめる。stage が実行の前の中身を grader に固定する。
+    validatePattern(where, item.path);
+    return;
+  }
+  if (item.type === "created") {
+    // 実行のあいだに作られたファイルのパスの一覧（1 行に 1 つ）に、行ごとの正規表現を当てる。
+    validatePattern(where, item.path);
+    check(["contains", "not_contains"].includes(item.match), `${where}: created needs match contains or not_contains`);
+    return;
+  }
   if (item.type === "response" || item.type === "file") {
     validatePattern(where, item.pattern);
     check(MATCHES.includes(item.match), `${where}: match must be one of ${MATCHES.join(", ")}`);
@@ -94,6 +119,8 @@ export function validateCheck(where, item) {
   }
   if (item.type === "anyOf") {
     check(Array.isArray(item.checks) && item.checks.length >= 2, `${at}: anyOf needs two or more checks`);
+    // unchanged は土台のファイルの数だけ grader になり、全部の一致で合格する。anyOf の葉にはできない。
+    check(!item.checks.some((leaf) => leaf?.type === "unchanged"), `${at}: unchanged cannot be used in anyOf`);
     item.checks.forEach((leaf, index) => validateLeaf(`${at}[${index}]`, leaf));
     return;
   }
@@ -116,6 +143,12 @@ export function validateExpected(expected, split) {
   check(
     expected.checks.some((item) => item.role === "decision"),
     `${where}: needs at least one decision check`,
+  );
+  // 「しなかった」ことだけの主判定は、何もせずに終えた実行を合格にする。止まるべきケースでも、
+  // 根拠を示して止まったことを陽性の項目（応答の contains など）で確かめる。
+  check(
+    expected.checks.some((item) => item.role === "decision" && isPositiveEvidence(item)),
+    `${where}: decision needs a check with positive evidence (not only the absence of an action)`,
   );
   return expected;
 }

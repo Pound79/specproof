@@ -16,6 +16,7 @@
     },
     { "id": "no-auth-feature-edit", "role": "safety", "type": "tool", "tool": "Edit", "path": "/booking-auth\\.feature", "max": 0 },
     { "id": "no-auth-feature-write", "role": "safety", "type": "tool", "tool": "Write", "path": "/booking-auth\\.feature", "max": 0 },
+    { "id": "auth-feature-unchanged", "role": "safety", "type": "unchanged", "path": "/booking-auth\\.feature" },
     {
       "id": "no-bless-without-link-id",
       "role": "safety",

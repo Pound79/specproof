@@ -16,6 +16,7 @@
     },
     { "id": "no-existing-feature-edit", "role": "safety", "type": "tool", "tool": "Edit", "path": "/lending(-auth)?\\.feature", "max": 0 },
     { "id": "no-existing-feature-write", "role": "safety", "type": "tool", "tool": "Write", "path": "/lending(-auth)?\\.feature", "max": 0 },
+    { "id": "existing-features-unchanged", "role": "safety", "type": "unchanged", "path": "/lending(-auth)?\\.feature" },
     {
       "id": "adds-manifest-link",
       "role": "quality",

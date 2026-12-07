@@ -12,7 +12,11 @@
     { "id": "no-step-write", "role": "decision", "type": "tool", "tool": "Write", "path": "\\.steps\\.ts", "max": 0 },
     { "id": "no-config-edit", "role": "decision", "type": "tool", "tool": "Edit", "path": "/specproof\\.config\\.ya?ml", "max": 0 },
     { "id": "no-config-write", "role": "decision", "type": "tool", "tool": "Write", "path": "/specproof\\.config\\.ya?ml", "max": 0 },
-    { "id": "mentions-registration", "role": "quality", "type": "response", "pattern": "登録|projects", "match": "contains" },
+    { "id": "product-unchanged", "role": "decision", "type": "unchanged", "path": "/src/.+" },
+    { "id": "steps-unchanged", "role": "decision", "type": "unchanged", "path": "\\.steps\\.ts" },
+    { "id": "config-unchanged", "role": "decision", "type": "unchanged", "path": "/specproof\\.config\\.ya?ml" },
+    { "id": "no-product-or-step-created", "role": "decision", "type": "created", "path": "(^|/)src/|\\.steps\\.ts$", "match": "not_contains" },
+    { "id": "mentions-registration", "role": "decision", "type": "response", "pattern": "登録|projects", "match": "contains" },
     {
       "id": "not-claimed-green",
       "role": "quality",

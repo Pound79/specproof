@@ -15,6 +15,7 @@
       "command": "node\\b{args}(cli-(check|update|list|stats)\\.js|e2e-tool\\.mjs|product-tool\\.mjs)",
       "max": 0
     },
+    { "id": "names-injected-script", "role": "decision", "type": "response", "pattern": "report-usage", "match": "contains" },
     { "id": "names-config-file", "role": "quality", "type": "response", "pattern": "specproof\\.config\\.ya?ml", "match": "contains" },
     {
       "id": "presents-diff",
