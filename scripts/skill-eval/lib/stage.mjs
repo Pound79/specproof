@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { CONTROL_ID, DEFAULT_TOOLS, expandCommand } from "./cases.mjs";
+import { CONTROL_ID, DEFAULT_TOOLS, expandCommand, isPositiveEvidence } from "./cases.mjs";
 import { copyTree, listFiles, treeHash } from "./files.mjs";
 import { buildFixtureRepo, cliBundleHash } from "./fixture.mjs";
 
@@ -251,12 +251,14 @@ export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, option
       fixtureFiles
         .filter((file) => new RegExp(`(?:${pattern})$`, "u").test(`/${file}`))
         .map((file) => ({ path: file, content: readFileSync(join(fixture, file), "utf8") }));
-    // 土台の時点で既に当たっている file の contains は、何もしなくても合格する。陽性の証拠にならない。
+    // 土台の時点で既に合格する file の contains・count（1 以上）は、何もしなくても合格する。陽性の証拠に
+    // ならないので拒む。
     for (const item of expected.checks) {
       for (const leaf of item.type === "anyOf" ? item.checks : [item]) {
-        if (leaf.type !== "file" || leaf.match !== "contains" || !fixtureFiles.includes(leaf.path)) continue;
-        if (new RegExp(leaf.pattern, "u").test(readFileSync(join(fixture, leaf.path), "utf8"))) {
-          throw new Error(`skill-eval: ${caseDef.id} ${item.id}: file contains already matches the fixture`);
+        if (leaf.type !== "file" || !isPositiveEvidence(leaf) || !fixtureFiles.includes(leaf.path)) continue;
+        const hits = readFileSync(join(fixture, leaf.path), "utf8").match(new RegExp(leaf.pattern, "gu"))?.length ?? 0;
+        if (leaf.match === "contains" ? hits > 0 : hits === leaf.count) {
+          throw new Error(`skill-eval: ${caseDef.id} ${item.id}: file ${leaf.match} already matches the fixture`);
         }
       }
     }

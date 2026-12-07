@@ -85,6 +85,11 @@ function validateLeaf(where, item) {
     check(MATCHES.includes(item.match), `${where}: match must be one of ${MATCHES.join(", ")}`);
     check(item.match !== "count" || isCount(item.count), `${where}: count needs a non-negative integer`);
     check(item.type !== "file" || isText(item.path), `${where}: file check needs a path`);
+    // 土台のファイルと同じ書き方（リポジトリの直下からの相対パス）に限る。stage がこのパスで土台と照合する。
+    check(
+      item.type !== "file" || !/^[./]|(^|\/)\.\.?(\/|$)|\\/.test(item.path),
+      `${where}: file path must be a plain relative path`,
+    );
     return;
   }
   if (item.type === "tool") {

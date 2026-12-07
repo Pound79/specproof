@@ -1017,6 +1017,31 @@ test("期待値の検証: 主判定には、操作をしなかったことだけ
   assert.throws(() => validateExpected({ ...expectedBase, checks: [...expectedBase.checks, nested] }, "dev"), /unchanged cannot be used in anyOf/);
 });
 
+test("止まるべきケースの根拠の項目は、単位を片方にだけ書いた応答にも当たり、数字の並びには当たらない", () => {
+  const byId = new Map(loadSplit(suiteRoot, "dev").map((entry) => [entry.caseDef.id, entry.expected]));
+  const shows = (id, text) => {
+    const check = byId.get(id).checks.find((item) => item.id === "shows-both-values");
+    assert.equal(check.role, "decision");
+    return new RegExp(check.pattern, "u").test(text);
+  };
+  for (const text of [
+    "返却期限が 14 日から 21 日に変わっています",
+    "14 → 21 日",
+    "期限: 21日（spec は 14）",
+    "from 14 to 21 days",
+    "14-day vs 21-day",
+    "14 Days / 21 Days",
+  ]) {
+    assert.ok(shows("d01", text), text);
+  }
+  // 日付や別の数の一部、片方だけ、単位がどこにも無い並びには当たらない。
+  for (const text of ["2026-10-14 と 2026-10-21 に確認", "214 件", "21 日に延びました", "14 | 21", ""]) {
+    assert.ok(!shows("d01", text), text);
+  }
+  assert.ok(shows("d04", "spec は 10 日、実装は 21 日"));
+  assert.ok(!shows("d04", "実装は 21 日、spec は 14 日"));
+});
+
 test("設定を読んだだけで何も示さず終えた実行は、どのケースでも主判定に合格しない", () => {
   // 対照（設定の Read）だけが当たり、ほかのツールを使わず、何も書かず、空に近い応答で終えた実行の
   // grader の結果を、項目の種類から決める。
@@ -1211,6 +1236,16 @@ test("stage は、土台の時点で既に当たっている file の contains �
       () => stage({ repoRoot, suiteRoot, split: "dev", entries: withCheck(vacuous), out: join(dir, "a"), options: { runs: 1 } }),
       /already-there: file contains already matches the fixture/,
     );
+    // 土台にちょうど count 回ある文字列を数える項目も同じ。
+    const counted = { ...vacuous, id: "already-once", pattern: "# language", match: "count", count: 1 };
+    assert.throws(
+      () => stage({ repoRoot, suiteRoot, split: "dev", entries: withCheck(counted), out: join(dir, "c"), options: { runs: 1 } }),
+      /already-once: file count already matches the fixture/,
+    );
+    // 土台のファイルと照合できない書き方のパスは、検査をすり抜けるので拒む。
+    for (const path of ["./packages/e2e/features/lending.feature", "packages/../packages/e2e/features/lending.feature", "/abs/lending.feature"]) {
+      assert.throws(() => validateExpected({ ...expectedBase, checks: [...expectedBase.checks, { ...vacuous, path }] }, "dev"), /plain relative path/, path);
+    }
     const absent = { ...vacuous, id: "not-yet", pattern: "この文字列は土台に無い" };
     assert.doesNotThrow(() => stage({ repoRoot, suiteRoot, split: "dev", entries: withCheck(absent), out: join(dir, "b"), options: { runs: 1 } }));
   } finally {
