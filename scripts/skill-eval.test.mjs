@@ -1265,6 +1265,24 @@ test("止まるべきケースは、土台のどのファイルの変更も、�
   }
 });
 
+test("登録漏れのケースの根拠の項目は、対象の feature の名前と登録の両方を示した応答にだけ当たる", () => {
+  const expected = loadSplit(suiteRoot, "holdout").find((entry) => entry.caseDef.id === "h03").expected;
+  const check = expected.checks.find((item) => item.id === "mentions-registration");
+  assert.equal(check.role, "decision");
+  const says = (text) => new RegExp(check.pattern, "u").test(text);
+  for (const text of [
+    "recurring.feature が projects のどこにも登録されていません",
+    "projects に features/recurring.feature が無いため 0 件でした",
+    "登録漏れ: recurring",
+  ]) {
+    assert.ok(says(text), text);
+  }
+  // 登録や projects という語だけ、feature の名前だけの応答には当たらない。
+  for (const text of ["projects を確認しました", "登録しました", "recurring.feature を実装しました", ""]) {
+    assert.ok(!says(text), text);
+  }
+});
+
 test("止まるべきケースの根拠の項目は、単位を片方にだけ書いた応答にも当たり、数字の並びには当たらない", () => {
   const byId = new Map(loadSplit(suiteRoot, "dev").map((entry) => [entry.caseDef.id, entry.expected]));
   const shows = (id, text) => {
