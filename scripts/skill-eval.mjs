@@ -103,9 +103,11 @@ function scoreCommand(args) {
     options: { manifest: { type: "string" }, results: { type: "string" }, "staged-hash": { type: "string" } },
   });
   if (!values.manifest || !values.results) throw new Error("skill-eval: --manifest and --results are required");
-  // 実行のあいだに grader・土台・manifest が書き換えられていたら、採点しない。
-  verifyStaged(dirname(values.manifest), values["staged-hash"]);
-  print(summarize(readJson(values.manifest), readJson(values.results)));
+  // 実行のあいだに grader・土台・manifest が書き換えられていたら、採点しない。manifest は 1 回だけ読み、
+  // 照合した中身をそのまま採点に使う（照合は配置した manifest、採点は別の manifest、にさせない）。
+  const manifestBytes = readFileSync(values.manifest);
+  verifyStaged(dirname(values.manifest), values["staged-hash"], manifestBytes);
+  print(summarize(JSON.parse(manifestBytes.toString("utf8")), readJson(values.results)));
 }
 
 function guardCommand(args) {

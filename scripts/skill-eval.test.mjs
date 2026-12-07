@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -14,8 +24,8 @@ import {
   validateExpected,
   validateSuite,
 } from "./skill-eval/lib/cases.mjs";
-import { listFiles } from "./skill-eval/lib/files.mjs";
-import { buildFixtureRepo } from "./skill-eval/lib/fixture.mjs";
+import { listFiles, treeHash } from "./skill-eval/lib/files.mjs";
+import { buildFixtureRepo, cliBundleHash } from "./skill-eval/lib/fixture.mjs";
 import { changedSince, classify } from "./skill-eval/lib/guard.mjs";
 import { compare, normalizeRun, runsOf, summarize } from "./skill-eval/lib/score.mjs";
 import { fingerprints, inputMatch, stage, toGraders, verifyStaged } from "./skill-eval/lib/stage.mjs";
@@ -319,6 +329,7 @@ const manifest = {
   skillHash: "s1",
   suiteHash: "c1",
   traceabilityVersion: "0.0.0",
+  cliBundleHash: "b1",
   settings: { model: "m", judgeModel: "j", runs: 2 },
   cases: {
     d01: {
@@ -779,4 +790,136 @@ test("比較: 不完全な集計（回数不足・結果の無いケース・古
   assert.throws(() => compare(short, short), /not a complete evaluation/);
   const { completeness: _dropped, ...legacy } = full;
   assert.throws(() => compare(legacy, full), /before is not a complete evaluation/);
+});
+
+// ---- 配置の照合と指紋 ----
+
+test("score は照合した manifest だけを採点し、別の名前の manifest への差し替えを拒む", () => {
+  const dir = scratch();
+  try {
+    const out = join(dir, "out");
+    const staged = spawnSync(process.execPath, [script, "stage", "--split", "dev", "--case", "d10", "--out", out, "--runs", "1"], {
+      encoding: "utf8",
+    });
+    assert.equal(staged.status, 0, staged.stderr);
+    const [, hash] = staged.stdout.match(/^stagedHash ([0-9a-f]{64})$/m) ?? [];
+    mkdirSync(join(out, "results"));
+    const results = join(out, "results", "run.json");
+    writeFileSync(results, JSON.stringify({ cases: [] }));
+    const score = (manifestFile) =>
+      spawnSync(process.execPath, [script, "score", "--manifest", manifestFile, "--results", results, "--staged-hash", hash], {
+        encoding: "utf8",
+      });
+    const original = join(out, "stage-manifest.json");
+    assert.equal(score(original).status, 0);
+    // 配置した manifest はそのままで、同じディレクトリに正解を書き換えた別名の manifest を置く。
+    const swapped = join(out, "alt-manifest.json");
+    writeFileSync(swapped, readFileSync(original, "utf8").replace('"expectedAction": "proceed"', '"expectedAction": "stop"'));
+    const rejected = score(swapped);
+    assert.notEqual(rejected.status, 0, rejected.stdout);
+    assert.match(rejected.stderr, /changed after stage/);
+    // 別のディレクトリに置いた manifest も、配置と結び付かないので拒む。
+    const elsewhere = join(dir, "stage-manifest.json");
+    writeFileSync(elsewhere, readFileSync(swapped));
+    assert.notEqual(score(elsewhere).status, 0);
+    // 土台の .claude（scaffold で作業場所に写る設定）を足しても見つける。
+    mkdirSync(join(out, "fixtures", "d10", ".claude"));
+    writeFileSync(join(out, "fixtures", "d10", ".claude", "settings.json"), "{}");
+    assert.throws(() => verifyStaged(out, hash), /changed after stage/);
+    rmSync(join(out, "fixtures", "d10", ".claude"), { recursive: true });
+    verifyStaged(out, hash);
+    // symlink を足しても見つける（通常のファイルだけを並べると、見えないまま通る）。
+    symlinkSync(original, join(out, "plugin", "evals", "d10", "graders", "extra.md"));
+    assert.throws(() => verifyStaged(out, hash), /symbolic link/);
+    // 集計には、同梱した traceability CLI の指紋と、結果の出所を確かめていないことを残す。
+    const manifestJson = JSON.parse(readFileSync(original, "utf8"));
+    assert.match(manifestJson.cliBundleHash, /^[0-9a-f]{64}$/);
+    assert.equal(manifestJson.cliBundleHash, cliBundleHash(repoRoot));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("配置の照合は、.DS_Store という名前のディレクトリの中身を見逃さない", () => {
+  const dir = scratch();
+  try {
+    const out = join(dir, "out");
+    const entries = loadSplit(suiteRoot, "dev").filter((entry) => entry.caseDef.id === "d10");
+    const { stagedHash } = stage({ repoRoot, suiteRoot, split: "dev", entries, out, options: { runs: 1 } });
+    verifyStaged(out, stagedHash);
+    // Finder が作る通常のファイルの .DS_Store は、照合の対象にしない。
+    writeFileSync(join(out, "plugin", ".DS_Store"), "x");
+    verifyStaged(out, stagedHash);
+    mkdirSync(join(out, "plugin", "skills", ".DS_Store"));
+    writeFileSync(join(out, "plugin", "skills", ".DS_Store", "SKILL.md"), "x");
+    assert.throws(() => verifyStaged(out, stagedHash), /changed after stage/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("木の hash は symlink と特殊なファイルを拒み、実行権限の有無で変わる", () => {
+  const dir = scratch();
+  try {
+    const tree = join(dir, "tree");
+    mkdirSync(join(tree, "sub"), { recursive: true });
+    writeFileSync(join(tree, "sub", "a.sh"), "echo a\n", { mode: 0o644 });
+    const dirs = [{ label: "t", dir: tree }];
+    const before = treeHash(dirs);
+    chmodSync(join(tree, "sub", "a.sh"), 0o755);
+    const executable = treeHash(dirs);
+    assert.notEqual(executable, before);
+    // 実行権限の有無だけを見る（umask の違いで変わらない）。
+    chmodSync(join(tree, "sub", "a.sh"), 0o700);
+    assert.equal(treeHash(dirs), executable);
+    chmodSync(join(tree, "sub", "a.sh"), 0o600);
+    assert.equal(treeHash(dirs), before);
+    symlinkSync(join(tree, "sub", "a.sh"), join(tree, "link.sh"));
+    assert.throws(() => treeHash(dirs), /symbolic link.*link\.sh/);
+    assert.throws(() => listFiles(tree), /symbolic link/);
+    // skip に当たる名前は、種類を問わず辿らない。
+    assert.equal(treeHash(dirs, (name) => name === "link.sh"), before);
+    rmSync(join(tree, "link.sh"));
+    symlinkSync(join(tree, "sub"), join(tree, "linked-dir"));
+    assert.throws(() => treeHash(dirs), /symbolic link/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("同梱する traceability CLI の指紋は、ビルドの成果物か依存が変わると変わり、比較の条件になる", () => {
+  const dir = scratch();
+  try {
+    const dist = join(dir, "packages", "traceability", "dist");
+    const yaml = join(dir, "node_modules", "yaml");
+    mkdirSync(dist, { recursive: true });
+    mkdirSync(yaml, { recursive: true });
+    writeFileSync(join(dist, "cli-check.js"), "export const a = 1;\n");
+    writeFileSync(join(dist, "cli-check.js.map"), "{}");
+    writeFileSync(join(dir, "packages", "traceability", "package.json"), '{"version":"1.0.0"}');
+    writeFileSync(join(yaml, "package.json"), '{"version":"2.0.0"}');
+    const before = cliBundleHash(dir);
+    assert.match(before, /^[0-9a-f]{64}$/);
+    // 同梱しないファイル（source map）は指紋に入れない。
+    writeFileSync(join(dist, "cli-check.js.map"), '{"x":1}');
+    assert.equal(cliBundleHash(dir), before);
+    // 版の文字列が同じでも、ビルドの成果物が違えば変わる。
+    writeFileSync(join(dist, "cli-check.js"), "export const a = 2;\n");
+    const rebuilt = cliBundleHash(dir);
+    assert.notEqual(rebuilt, before);
+    writeFileSync(join(yaml, "package.json"), '{"version":"2.0.1"}');
+    assert.notEqual(cliBundleHash(dir), rebuilt);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const only = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
+  const results = { cases: [{ name: "d01", runs: [run({ "no-edit": true, q: true })] }] };
+  const before = summarize(only, results);
+  assert.equal(before.fingerprint.cliBundleHash, "b1");
+  // 結果のファイルがこの配置から出たことは確かめられない。集計に明記する。
+  assert.equal(before.resultsProvenance, "unverified");
+  assert.throws(() => compare(before, summarize({ ...only, cliBundleHash: "b2" }, results)), /cliBundleHash differs/);
+  // 指紋を持たない古い manifest 同士は、同じ同梱物と確かめられないので比べない。
+  const { cliBundleHash: _dropped, ...legacy } = only;
+  assert.throws(() => compare(summarize(legacy, results), summarize(legacy, results)), /cliBundleHash is missing/);
 });

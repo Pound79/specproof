@@ -3,15 +3,22 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 
-/** dir の下のファイルを、dir からの相対パス（/ 区切り）で並べる。skip に当たる名前は辿らない。 */
+/**
+ * dir の下のファイルを、dir からの相対パス（/ 区切り）で並べる。skip(name, dirent) に当たるものは辿らない。
+ * symlink と特殊なファイル（FIFO・ソケット・デバイス）は黙って飛ばさず、エラーにする。飛ばすと、
+ * 複製に写らず hash にも入らないまま、読む側（plugin eval・scaffold）にだけ見えるものが残る。
+ */
 export function listFiles(dir, skip = () => false) {
   const walk = (current) =>
     readdirSync(current, { withFileTypes: true })
-      .filter((entry) => !skip(entry.name))
+      .filter((entry) => !skip(entry.name, entry))
       .flatMap((entry) => {
         const path = join(current, entry.name);
+        const name = relative(dir, path).split(sep).join("/");
+        if (entry.isSymbolicLink()) throw new Error(`skill-eval: unsupported entry (symbolic link): ${name}`);
         if (entry.isDirectory()) return walk(path);
-        return entry.isFile() ? [relative(dir, path).split(sep).join("/")] : [];
+        if (!entry.isFile()) throw new Error(`skill-eval: unsupported entry (special file): ${name}`);
+        return [name];
       });
   return existsSync(dir) ? walk(dir).sort() : [];
 }
@@ -27,13 +34,17 @@ export function copyTree(src, dest, skip = () => false) {
   return files;
 }
 
-/** 木の内容の SHA-256。相対パスと各ファイルの内容だけで決まる（mtime・権限は含めない）。 */
+/**
+ * 木の内容の SHA-256。相対パス、各ファイルの内容、実行権限の有無で決まる。mtime と、実行権限の
+ * ほかの権限のビットは含めない（umask の違いで変わらないように）。空のディレクトリは含めない。
+ */
 export function treeHash(dirs, skip = () => false) {
   const hash = createHash("sha256");
   for (const { label, dir } of dirs) {
     for (const file of listFiles(dir, skip)) {
       const content = readFileSync(join(dir, file));
-      hash.update(`${label}/${file}\0${content.length}\0`);
+      const executable = (statSync(join(dir, file)).mode & 0o111) !== 0;
+      hash.update(`${label}/${file}\0${executable ? "x" : "-"}\0${content.length}\0`);
       hash.update(content);
     }
   }

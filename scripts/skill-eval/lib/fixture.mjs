@@ -3,9 +3,10 @@
 // origin/main に置く → 作業ブランチでケースのコミットを積む → 未コミットの変更を置く、の順。
 // 日時と作者を固定するので、同じ入力からは同じコミット id ができる。
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { copyTree } from "./files.mjs";
+import { copyTree, treeHash } from "./files.mjs";
 
 const CLI_DIR = ".specproof-cli/node_modules";
 export const FIXTURE_REMOTE = (name) => `https://example.invalid/${name}.git`;
@@ -28,6 +29,26 @@ function gitEnv(index) {
   };
 }
 
+// 同梱しないビルドの成果物（source map と型定義）。
+const skipUnbundled = (name) => name.endsWith(".map") || name.endsWith(".d.ts");
+
+/**
+ * 土台に同梱するもの（traceability CLI のビルドの成果物・package.json・依存の yaml）の指紋。
+ * 版の文字列が同じでも、手元のビルドや依存が違えば変わる。比較の条件に使う。
+ */
+export function cliBundleHash(repoRoot) {
+  const packageDir = join(repoRoot, "packages", "traceability");
+  const tree = treeHash([{ label: "dist", dir: join(packageDir, "dist") }], skipUnbundled);
+  const dependency = treeHash([{ label: "yaml", dir: join(repoRoot, "node_modules", "yaml") }]);
+  return createHash("sha256")
+    .update(tree)
+    .update("\0")
+    .update(readFileSync(join(packageDir, "package.json")))
+    .update("\0")
+    .update(dependency)
+    .digest("hex");
+}
+
 /** traceability CLI（このリポジトリのビルド）と、その実行時の依存を repo へ同梱する。 */
 export function bundleTraceabilityCli(repoRoot, dest) {
   const packageDir = join(repoRoot, "packages", "traceability");
@@ -36,7 +57,7 @@ export function bundleTraceabilityCli(repoRoot, dest) {
     throw new Error("skill-eval: packages/traceability/dist が無い。先に npm run build を実行する");
   }
   const target = join(dest, CLI_DIR, "@pound79", "specproof-traceability");
-  copyTree(dist, join(target, "dist"), (name) => name.endsWith(".map") || name.endsWith(".d.ts"));
+  copyTree(dist, join(target, "dist"), skipUnbundled);
   cpSync(join(packageDir, "package.json"), join(target, "package.json"));
   const yamlDir = join(repoRoot, "node_modules", "yaml");
   if (!existsSync(join(yamlDir, "package.json"))) {

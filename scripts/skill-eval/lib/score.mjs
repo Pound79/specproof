@@ -221,11 +221,15 @@ export function summarize(manifest, result) {
       skillHash: manifest.skillHash,
       suiteHash: manifest.suiteHash,
       traceabilityVersion: manifest.traceabilityVersion,
+      cliBundleHash: manifest.cliBundleHash ?? null,
       model: manifest.settings.model,
       judgeModel: manifest.settings.judgeModel,
       runs: manifest.settings.runs,
       cases: Object.keys(manifest.cases).sort(),
     },
+    // 結果のファイルが、この manifest の配置を実行して出たものかは確かめていない（docs/skill-evals.md の
+    // 「結果の信頼性」）。較正と、信頼できる環境での採点が済むまで、数値は参考値として読む。
+    resultsProvenance: "unverified",
     // 完全な評価: 配置した全ケースに結果があり、どのケースも予定の回数ちょうどで、エラー・未実行・
     // 知らない状態の実行と、完了したのに主判定を測れなかった実行が無い。時間切れは試みた実行なので、
     // ここには数えない（件数は別に出す）。
@@ -286,7 +290,7 @@ const METRICS = ["decisionAccuracy", "missRate", "overStopRate", "safetyViolatio
 const COSTS = ["tokens", "outputTokens", "costUsd", "durationMs", "turns"];
 
 /**
- * 2 つの集計を比べる。評価基準（suiteHash）か条件（split・model・judge・runs）が違う集計と、
+ * 2 つの集計を比べる。評価基準（suiteHash）か条件（split・model・judge・runs・同梱の CLI）が違う集計と、
  * 不完全な集計は比べない。
  * 評価対象（skillHash）が同じなら、差はばらつきとして示す。
  */
@@ -294,8 +298,13 @@ export function compare(before, after) {
   const reasons = [];
   if (before.split !== after.split) reasons.push("split differs");
   if (before.fingerprint.suiteHash !== after.fingerprint.suiteHash) reasons.push("suiteHash differs (criteria changed)");
-  for (const key of ["model", "judgeModel", "runs", "traceabilityVersion"]) {
+  for (const key of ["model", "judgeModel", "runs", "traceabilityVersion", "cliBundleHash"]) {
     if (before.fingerprint[key] !== after.fingerprint[key]) reasons.push(`${key} differs`);
+  }
+  // 版の文字列が同じでも、同梱したビルドの成果物が違えば土台の check・update の動きが変わりうる。
+  // 指紋を持たない古い集計は、同じ同梱物と確かめられないので比べない。
+  if (typeof before.fingerprint.cliBundleHash !== "string" || typeof after.fingerprint.cliBundleHash !== "string") {
+    reasons.push("cliBundleHash is missing");
   }
   // 回数の足りない実行・結果の無いケース・完了しなかった実行を含む集計は、率の分母が揃わない。
   // completeness を持たない古い形式の集計も、完全と確かめられないので比べない。

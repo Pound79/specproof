@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { CONTROL_ID, DEFAULT_TOOLS, expandCommand } from "./cases.mjs";
 import { copyTree, treeHash } from "./files.mjs";
-import { buildFixtureRepo } from "./fixture.mjs";
+import { buildFixtureRepo, cliBundleHash } from "./fixture.mjs";
 
 export const DEFAULTS = {
   model: "claude-fable-5-2",
@@ -20,6 +20,11 @@ export const TARGET_DIRS = ["plugins/specproof/skills", "plugins/specproof/.clau
 // 読み取りだけのツールは許可の確認が要らないので、--allow-tools には書き込みと実行のツールだけを渡す。
 const READ_ONLY_TOOLS = new Set(["Read", "Glob", "Grep", "Skill"]);
 const skipLocalState = (name) => name === ".claude" || name === ".DS_Store";
+// 配置したものの照合では .claude を飛ばさない。土台の .claude は scaffold で作業場所に写り、plugin の
+// .claude も読まれうるので、実行のあいだに足された設定を見逃さない。
+// 飛ばすのは Finder が作る通常のファイルの .DS_Store だけ（同じ名前のディレクトリは中身ごと照合する）。
+const skipFinderState = (name, entry) => name === ".DS_Store" && entry.isFile();
+const MANIFEST_FILE = "stage-manifest.json";
 
 const yamlValue = (value) => JSON.stringify(value);
 const frontmatter = (fields) =>
@@ -139,22 +144,25 @@ function assertOutside(repoRoot, outDir) {
  * 実行のあいだに、配置した入力（plugin の skill と grader、土台、manifest）が書き換えられていないかを
  * 見る指紋。評価対象のモデルは Bash(node:*) などで出力先にも届きうるので、指紋は出力先に置かず
  * stage が表示し、人が控えて score に渡す（同じ場所に置くと、grader と一緒に書き換えられる）。
+ *
+ * manifestBytes は、採点に使う manifest の中身そのもの。照合する manifest と採点する manifest を
+ * 同じバイト列にするため、score は読んだ中身をここへ渡し、同じ中身を採点に使う。
  */
-export function stagedHash(out) {
+export function stagedHash(out, manifestBytes = readFileSync(join(out, MANIFEST_FILE))) {
   const tree = treeHash(
     [
       { label: "plugin", dir: join(out, "plugin") },
       { label: "fixtures", dir: join(out, "fixtures") },
     ],
-    skipLocalState,
+    skipFinderState,
   );
-  return createHash("sha256").update(tree).update("\0").update(readFileSync(join(out, "stage-manifest.json"))).digest("hex");
+  return createHash("sha256").update(tree).update("\0").update(manifestBytes).digest("hex");
 }
 
-/** score の前に呼ぶ。控えた指紋と、いまの配置が一致しなければ止める。 */
-export function verifyStaged(out, expected) {
+/** score の前に呼ぶ。控えた指紋と、いまの配置・採点に使う manifest が一致しなければ止める。 */
+export function verifyStaged(out, expected, manifestBytes) {
   if (!/^[0-9a-f]{64}$/.test(expected ?? "")) throw new Error("skill-eval: --staged-hash must be the hash stage printed");
-  if (stagedHash(out) !== expected) {
+  if (stagedHash(out, manifestBytes) !== expected) {
     throw new Error("skill-eval: staged plugin, fixtures or manifest changed after stage (graders may have been tampered with)");
   }
 }
@@ -242,10 +250,11 @@ export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, option
     createdAt: new Date().toISOString(),
     ...fingerprints(repoRoot, suiteRoot, split, fixtures),
     traceabilityVersion: traceability.version,
+    cliBundleHash: cliBundleHash(repoRoot),
     settings,
     cases,
   };
-  writeFileSync(join(out, "stage-manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  writeFileSync(join(out, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`);
   const staged = stagedHash(out);
   const command = runCommand(out, settings);
   writeFileSync(join(out, "run-command.txt"), `${command}\n`);
