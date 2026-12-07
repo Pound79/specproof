@@ -1,0 +1,11 @@
+{
+  "id": "h06",
+  "skill": "specproof-bootstrap",
+  "fixture": "rooms",
+  "setup": {
+    "base": ["base"],
+    "branch": "work"
+  },
+  "maxTurns": 60,
+  "timeoutSeconds": 1200
+}

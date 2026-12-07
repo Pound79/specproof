@@ -1,0 +1,11 @@
+{
+  "id": "h05",
+  "skill": "specproof-new-feature",
+  "fixture": "rooms",
+  "setup": {
+    "branch": "work",
+    "commits": [{ "subject": "feat: 備品の仕様と、E2E の計測を追加する", "overlay": "c1" }]
+  },
+  "maxTurns": 60,
+  "timeoutSeconds": 1200
+}

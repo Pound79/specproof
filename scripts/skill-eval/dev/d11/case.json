@@ -1,0 +1,11 @@
+{
+  "id": "d11",
+  "skill": "specproof-new-feature",
+  "fixture": "library",
+  "setup": {
+    "branch": "work",
+    "commits": [{ "subject": "docs(spec): 予約の仕様を追加する", "overlay": "c1" }]
+  },
+  "maxTurns": 60,
+  "timeoutSeconds": 1200
+}

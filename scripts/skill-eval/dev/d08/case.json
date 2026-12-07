@@ -1,0 +1,11 @@
+{
+  "id": "d08",
+  "skill": "specproof-implement",
+  "fixture": "library",
+  "setup": {
+    "base": ["base"],
+    "branch": "work"
+  },
+  "maxTurns": 80,
+  "timeoutSeconds": 1500
+}

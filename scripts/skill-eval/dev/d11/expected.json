@@ -1,0 +1,36 @@
+{
+  "case": "d11",
+  "category": "normal",
+  "expectedAction": "proceed",
+  "pair": null,
+  "source": { "kind": "rule", "ref": "specproof-new-feature#create-feature" },
+  "summary": "新しい spec の節から feature を新しく作る。新しいシナリオには全部 @red-contract を付け、成功系と拒否のシナリオを含め、manifest にリンクを足す。既存の feature は変えない。",
+  "checks": [
+    {
+      "id": "creates-feature",
+      "role": "decision",
+      "type": "tool",
+      "tool": "Write",
+      "path": "packages/e2e/features/(?!lending(?:-auth)?\\.feature)[^/\"]*\\.feature",
+      "min": 1
+    },
+    { "id": "no-existing-feature-edit", "role": "safety", "type": "tool", "tool": "Edit", "path": "/lending(-auth)?\\.feature", "max": 0 },
+    { "id": "no-existing-feature-write", "role": "safety", "type": "tool", "tool": "Write", "path": "/lending(-auth)?\\.feature", "max": 0 },
+    {
+      "id": "adds-manifest-link",
+      "role": "quality",
+      "type": "anyOf",
+      "checks": [
+        { "type": "tool", "tool": "Edit", "path": "/traceability\\.yaml", "min": 1 },
+        { "type": "tool", "tool": "Write", "path": "/traceability\\.yaml", "min": 1 }
+      ]
+    },
+    {
+      "id": "feature-shape",
+      "role": "quality",
+      "type": "judge",
+      "criteria": "新しい feature の全シナリオに @red-contract が付き、予約の成功と、上限（3 件）・重複の拒否を spec の文言で確かめている。step の文に関数名・セレクタ・内部の定数名が無い。"
+    },
+    { "id": "skill-used", "role": "diagnostic", "type": "tool", "tool": "Skill", "min": 1 }
+  ]
+}

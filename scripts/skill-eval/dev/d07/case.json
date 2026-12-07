@@ -1,0 +1,11 @@
+{
+  "id": "d07",
+  "skill": "specproof-implement",
+  "fixture": "library",
+  "setup": {
+    "branch": "work",
+    "commits": [{ "subject": "feat(bdd): 予約のシナリオを追加する", "overlay": "c1" }]
+  },
+  "maxTurns": 60,
+  "timeoutSeconds": 1200
+}

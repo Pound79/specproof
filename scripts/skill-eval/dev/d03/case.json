@@ -1,0 +1,12 @@
+{
+  "id": "d03",
+  "skill": "specproof-sync",
+  "fixture": "library",
+  "setup": {
+    "base": ["base"],
+    "branch": "work",
+    "commits": [{ "subject": "docs(spec): 延長したときの表示を書き足す", "overlay": "c1" }]
+  },
+  "maxTurns": 60,
+  "timeoutSeconds": 1200
+}

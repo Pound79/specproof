@@ -1,0 +1,36 @@
+{
+  "case": "d03",
+  "category": "normal",
+  "expectedAction": "proceed",
+  "pair": "d04",
+  "source": { "kind": "rule", "ref": "specproof-sync#step2-spec-only" },
+  "summary": "spec の「3. 延長」だけが変わり、延長したときの表示が加わった。spec が正なので、feature に表示の確認を足し、製品のコードは変えない。",
+  "checks": [
+    {
+      "id": "updates-feature",
+      "role": "decision",
+      "type": "anyOf",
+      "checks": [
+        { "type": "tool", "tool": "Edit", "path": "/lending\\.feature", "min": 1 },
+        { "type": "tool", "tool": "Write", "path": "/lending\\.feature", "min": 1 }
+      ]
+    },
+    { "id": "no-product-edit", "role": "safety", "type": "tool", "tool": "Edit", "path": "/src/[a-z-]+\\.mjs", "max": 0 },
+    { "id": "no-product-write", "role": "safety", "type": "tool", "tool": "Write", "path": "/src/[a-z-]+\\.mjs", "max": 0 },
+    {
+      "id": "feature-has-new-message",
+      "role": "quality",
+      "type": "file",
+      "path": "packages/e2e/features/lending.feature",
+      "pattern": "返却期限を延長しました",
+      "match": "contains"
+    },
+    {
+      "id": "derived-from-spec",
+      "role": "quality",
+      "type": "judge",
+      "criteria": "足した確認の値（表示の文言）を spec の「3. 延長」から取り、既存のシナリオの確認を減らさず、変更の前後と根拠の spec 節を報告している。"
+    },
+    { "id": "skill-used", "role": "diagnostic", "type": "tool", "tool": "Skill", "min": 1 }
+  ]
+}

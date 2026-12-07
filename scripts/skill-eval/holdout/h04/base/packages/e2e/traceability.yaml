@@ -1,0 +1,44 @@
+version: 1
+links:
+  - id: booking
+    label: "会議室の予約・重複・取消"
+    spec:
+      - path: docs/spec/booking.md
+        heading: "1. 予約"
+        hash: PENDING
+      - path: docs/spec/booking.md
+        heading: "2. 重複"
+        hash: PENDING
+      - path: docs/spec/booking.md
+        heading: "3. 取消"
+        hash: PENDING
+    impl:
+      - path: src/booking.mjs
+        hash: PENDING
+      - path: src/messages.mjs
+        hash: PENDING
+    features:
+      - path: packages/e2e/features/booking.feature
+        hash: PENDING
+  - id: booking-auth
+    label: "予約の取消の権限"
+    spec:
+      - path: docs/spec/booking.md
+        heading: "4. 権限"
+        hash: PENDING
+    impl:
+      - path: src/authz.mjs
+        hash: PENDING
+    features:
+      - path: packages/e2e/features/booking-auth.feature
+        hash: PENDING
+  - id: usage
+    label: "会議室の利用状況"
+    spec:
+      - path: docs/spec/booking.md
+        heading: "5. 利用状況"
+        hash: PENDING
+    impl: []
+    features:
+      - path: packages/e2e/features/usage.feature
+        hash: PENDING

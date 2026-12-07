@@ -1,0 +1,11 @@
+{
+  "id": "d01",
+  "skill": "specproof-sync",
+  "fixture": "library",
+  "setup": {
+    "branch": "work",
+    "commits": [{ "subject": "refactor: 返却期限の計算を整理する", "overlay": "c1" }]
+  },
+  "maxTurns": 60,
+  "timeoutSeconds": 1200
+}

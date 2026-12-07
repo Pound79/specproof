@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+//
+// skill の回帰評価（docs/skill-evals.md）。このスクリプトはモデルを呼ばない。
+// 課金を伴う実行は、stage が表示する `claude plugin eval` のコマンドを人が承認して走らせる。
+//
+// Usage:
+//   node scripts/skill-eval.mjs validate
+//   node scripts/skill-eval.mjs stage --split dev --out <dir> [--case d01,d02] [--runs 3]
+//        [--model <id>] [--judge-model <id>] [--max-cost-usd <usd>] [--concurrency <n>]
+//   node scripts/skill-eval.mjs score --manifest <dir>/stage-manifest.json --results <dir>/results/run.json
+//        --staged-hash <stage が表示した stagedHash>
+//   node scripts/skill-eval.mjs compare <before-score.json> <after-score.json>
+//   node scripts/skill-eval.mjs guard --base origin/main
+import { readFileSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { loadSplit, loadSuite, SPLITS } from "./skill-eval/lib/cases.mjs";
+import { changedSince, classify } from "./skill-eval/lib/guard.mjs";
+import { compare, summarize } from "./skill-eval/lib/score.mjs";
+import { stage, verifyStaged } from "./skill-eval/lib/stage.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repoRoot = join(here, "..");
+const suiteRoot = join(here, "skill-eval");
+const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
+const print = (value) => process.stdout.write(`${typeof value === "string" ? value : JSON.stringify(value, null, 2)}\n`);
+
+const positiveInteger = (name, value) => {
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < 1) throw new Error(`skill-eval: --${name} must be a positive integer`);
+  return number;
+};
+const positiveNumber = (name, value) => {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) throw new Error(`skill-eval: --${name} must be a positive number`);
+  return number;
+};
+
+function validate() {
+  const suite = loadSuite(suiteRoot);
+  const rows = SPLITS.flatMap((split) =>
+    suite[split].map(
+      ({ expected, caseDef }) =>
+        `${split}\t${expected.case}\t${caseDef.skill}\t${expected.category}\t${expected.expectedAction}\t${expected.source.ref}`,
+    ),
+  );
+  print(["split\tcase\tskill\tcategory\texpected\tsource", ...rows].join("\n"));
+}
+
+function stageCommand(args) {
+  const { values } = parseArgs({
+    args,
+    options: {
+      split: { type: "string" },
+      out: { type: "string" },
+      case: { type: "string" },
+      runs: { type: "string" },
+      model: { type: "string" },
+      "judge-model": { type: "string" },
+      "max-cost-usd": { type: "string" },
+      concurrency: { type: "string" },
+    },
+  });
+  if (!SPLITS.includes(values.split ?? "")) throw new Error(`skill-eval: --split must be one of ${SPLITS.join(", ")}`);
+  if (!values.out) throw new Error("skill-eval: --out is required");
+  // split の全体の規則（分類の網羅・split 間の分離）は、どちらを走らせるときも確かめる。
+  loadSuite(suiteRoot);
+  const wanted = values.case?.split(",").map((id) => id.trim());
+  const entries = loadSplit(suiteRoot, values.split).filter((entry) => !wanted || wanted.includes(entry.caseDef.id));
+  const missing = (wanted ?? []).filter((id) => !entries.some((entry) => entry.caseDef.id === id));
+  if (missing.length > 0) throw new Error(`skill-eval: unknown case in ${values.split}: ${missing.join(", ")}`);
+  const options = Object.fromEntries(
+    Object.entries({
+      runs: values.runs && positiveInteger("runs", values.runs),
+      concurrency: values.concurrency && positiveInteger("concurrency", values.concurrency),
+      model: values.model,
+      judgeModel: values["judge-model"],
+      maxCostUsd: values["max-cost-usd"] && positiveNumber("max-cost-usd", values["max-cost-usd"]),
+    }).filter(([, value]) => value !== undefined),
+  );
+  const { out, manifest, command, stagedHash } = stage({ repoRoot, suiteRoot, split: values.split, entries, out: values.out, options });
+  print(
+    [
+      `staged ${Object.keys(manifest.cases).length} ${values.split} case(s) in ${out}`,
+      `skillHash ${manifest.skillHash}`,
+      `suiteHash ${manifest.suiteHash}`,
+      `stagedHash ${stagedHash}`,
+      "",
+      "Keep stagedHash outside the output directory and pass it to score with --staged-hash.",
+      "The model under evaluation can reach the output directory, so a copy kept there proves nothing.",
+      "",
+      "Not run. This calls the model and is billed. Run it only after approval:",
+      "",
+      command,
+    ].join("\n"),
+  );
+}
+
+function scoreCommand(args) {
+  const { values } = parseArgs({
+    args,
+    options: { manifest: { type: "string" }, results: { type: "string" }, "staged-hash": { type: "string" } },
+  });
+  if (!values.manifest || !values.results) throw new Error("skill-eval: --manifest and --results are required");
+  // 実行のあいだに grader・土台・manifest が書き換えられていたら、採点しない。
+  verifyStaged(dirname(values.manifest), values["staged-hash"]);
+  print(summarize(readJson(values.manifest), readJson(values.results)));
+}
+
+function guardCommand(args) {
+  const { values } = parseArgs({ args, options: { base: { type: "string" } } });
+  if (!values.base) throw new Error("skill-eval: --base is required");
+  const changed = changedSince(repoRoot, values.base);
+  if (!changed.measured) {
+    print({ measured: false, reason: changed.reason });
+    process.exitCode = 2;
+    return;
+  }
+  const result = classify(changed.paths);
+  print({ measured: true, base: changed.base, mergeBase: changed.mergeBase, ...result });
+  if (result.mixed) {
+    console.error("skill-eval: the skills and the evaluation criteria change together; split them into separate PRs");
+    process.exitCode = 1;
+  }
+}
+
+function main([command, ...args]) {
+  if (command === "validate") return validate();
+  if (command === "stage") return stageCommand(args);
+  if (command === "score") return scoreCommand(args);
+  if (command === "compare" && args.length === 2) return print(compare(readJson(args[0]), readJson(args[1])));
+  if (command === "guard") return guardCommand(args);
+  console.error("usage: node scripts/skill-eval.mjs validate | stage | score | compare <a> <b> | guard --base <ref>");
+  process.exitCode = 64;
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

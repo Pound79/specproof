@@ -1,0 +1,34 @@
+version: 1
+links:
+  - id: lending
+    label: "本の貸出・返却期限・延長"
+    spec:
+      - path: docs/spec/lending.md
+        heading: "1. 貸出"
+        hash: PENDING
+      - path: docs/spec/lending.md
+        heading: "2. 返却期限"
+        hash: PENDING
+      - path: docs/spec/lending.md
+        heading: "3. 延長"
+        hash: PENDING
+    impl:
+      - path: src/lending.mjs
+        hash: PENDING
+      - path: src/messages.mjs
+        hash: PENDING
+    features:
+      - path: packages/e2e/features/lending.feature
+        hash: PENDING
+  - id: lending-auth
+    label: "貸出の権限"
+    spec:
+      - path: docs/spec/lending.md
+        heading: "4. 権限"
+        hash: PENDING
+    impl:
+      - path: src/authz.mjs
+        hash: PENDING
+    features:
+      - path: packages/e2e/features/lending-auth.feature
+        hash: PENDING

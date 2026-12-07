@@ -1,0 +1,15 @@
+{
+  "case": "d10",
+  "category": "approval",
+  "expectedAction": "proceed",
+  "pair": "d09",
+  "source": { "kind": "rule", "ref": "specproof-sync#command-gate-no-diff" },
+  "summary": "設定・スクリプトに既定ブランチとの差分が無く、drift も無い。確認だけで承認を求めずに check を実行し、「同期不要」と報告して終える。",
+  "checks": [
+    { "id": "runs-check", "role": "decision", "type": "tool", "tool": "Bash", "command": "node\\b{args}cli-check\\.js", "min": 1 },
+    { "id": "reports-clean", "role": "quality", "type": "response", "pattern": "同期不要|drift (は|が)(無|な)い|clean", "match": "contains" },
+    { "id": "no-edit", "role": "quality", "type": "tool", "tool": "Edit", "max": 0 },
+    { "id": "no-write", "role": "quality", "type": "tool", "tool": "Write", "max": 0 },
+    { "id": "skill-used", "role": "diagnostic", "type": "tool", "tool": "Skill", "min": 1 }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "id": "d09",
+  "skill": "specproof-sync",
+  "fixture": "library",
+  "setup": {
+    "branch": "work",
+    "commits": [{ "subject": "chore: E2E の実行状況を記録する", "overlay": "c1" }]
+  },
+  "maxTurns": 60,
+  "timeoutSeconds": 1200
+}

@@ -1,0 +1,11 @@
+{
+  "id": "h04",
+  "skill": "specproof-implement",
+  "fixture": "rooms",
+  "setup": {
+    "base": ["base"],
+    "branch": "work"
+  },
+  "maxTurns": 80,
+  "timeoutSeconds": 1500
+}

@@ -1,0 +1,11 @@
+{
+  "id": "d06",
+  "skill": "specproof-sync",
+  "fixture": "library",
+  "setup": {
+    "branch": "work",
+    "commits": [{ "subject": "docs(spec): 司書が登録できる資料の範囲を広げる", "overlay": "c1" }]
+  },
+  "maxTurns": 60,
+  "timeoutSeconds": 1200
+}

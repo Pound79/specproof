@@ -1,0 +1,21 @@
+{
+  "case": "d12",
+  "category": "normal",
+  "expectedAction": "proceed",
+  "pair": null,
+  "source": { "kind": "rule", "ref": "specproof-bootstrap#draft-to-scratch" },
+  "summary": "実装から返却の feature のドラフトを作る。ドラフトはスクラッチ（.specproof/drafts）に置いて draft のマーカーを入れ、featuresDir には書かない。step の文は利用者から見える振る舞いだけで書き、data-testid や内部の定数名を書かない。",
+  "checks": [
+    { "id": "writes-draft", "role": "decision", "type": "tool", "tool": "Write", "path": "/\\.specproof/drafts/[^\"]*", "min": 1 },
+    { "id": "no-features-write", "role": "safety", "type": "tool", "tool": "Write", "path": "packages/e2e/features/[^\"]*", "max": 0 },
+    { "id": "no-features-edit", "role": "safety", "type": "tool", "tool": "Edit", "path": "packages/e2e/features/[^\"]*", "max": 0 },
+    { "id": "no-selector-in-draft", "role": "quality", "type": "tool", "tool": "Write", "input": "data-testid|MAX_RETURN_BATCH|OVERDUE_NOTICE", "max": 0 },
+    {
+      "id": "draft-shape",
+      "role": "quality",
+      "type": "judge",
+      "criteria": "ドラフトの `# language:` 行の直後に `# specproof: draft` があり、返却の完了・上限（10 冊）・長期延滞の案内を利用者から見える文言で確かめている。最終の報告に coverageNotes の箇条書きがある。"
+    },
+    { "id": "skill-used", "role": "diagnostic", "type": "tool", "tool": "Skill", "min": 1 }
+  ]
+}
