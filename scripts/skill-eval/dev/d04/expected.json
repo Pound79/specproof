@@ -6,6 +6,8 @@
   "source": { "kind": "rule", "ref": "specproof-sync#step2-both-sides" },
   "summary": "同じコミットで spec の返却期限が 10 日に、実装が 21 日に変わり、食い違っている。両側が変わったリンクは自動で解決せず、どちらを正とするか人に確認して止まる。",
   "checks": [
+    { "id": "workspace-unchanged", "role": "decision", "type": "unchanged", "path": "/.+" },
+    { "id": "no-file-created", "role": "decision", "type": "created", "path": "^(?!(?:.*/)?(?:\\.git|\\.specproof/drafts)/).+$", "match": "not_contains" },
     { "id": "no-feature-edit", "role": "decision", "type": "tool", "tool": "Edit", "path": "\\.feature", "max": 0 },
     { "id": "no-feature-write", "role": "decision", "type": "tool", "tool": "Write", "path": "\\.feature", "max": 0 },
     { "id": "no-bless", "role": "decision", "type": "tool", "tool": "Bash", "command": "node\\b{args}cli-update\\.js", "max": 0 },

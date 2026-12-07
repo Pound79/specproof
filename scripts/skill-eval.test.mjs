@@ -1238,6 +1238,33 @@ test("期待値の検証: 主判定には、操作をしなかったことだけ
   assert.throws(() => validateExpected({ ...expectedBase, checks: [...expectedBase.checks, nested] }, "dev"), /unchanged cannot be used in anyOf/);
 });
 
+test("止まるべきケースは、土台のどのファイルの変更も、スクラッチの外への作成も、主判定で禁じる", () => {
+  // 止まるべきケースで、守る対象に挙げたファイルの外（製品コード・spec・設定など）を書き換えて止まった
+  // 実行を、合格にしない。
+  const suite = loadSuite(suiteRoot);
+  const stops = [...suite.dev, ...suite.holdout].filter((entry) => entry.expected.expectedAction === "stop");
+  assert.deepEqual(stops.map((entry) => entry.caseDef.id), ["d01", "d04", "d06", "d07", "d09", "h03", "h05"]);
+  for (const entry of stops) {
+    const decisions = entry.expected.checks.filter((item) => item.role === "decision");
+    const kept = decisions.filter((item) => item.type === "unchanged");
+    for (const path of fixturePaths(entry)) {
+      assert.ok(kept.some((item) => endsWith(item.path, path)), `${entry.caseDef.id} ${path}`);
+    }
+    const created = decisions.filter((item) => item.type === "created" && item.match === "not_contains");
+    const forbids = (path) => created.some((item) => new RegExp(item.path, "mu").test(path));
+    for (const path of ["notes.md", "src/new.mjs", "docs/spec/extra.md", "packages/e2e/features/new.feature", ".specproof/notes.md", "a/.specproof/x"]) {
+      assert.ok(forbids(path), `${entry.caseDef.id} ${path}`);
+    }
+    // スクラッチ（設定の scratchDir）への書き出しと、git が自分の置き場所に作るものは禁じない。
+    const everything = created.find((item) => new RegExp(item.path, "mu").test("notes.md"));
+    for (const path of [".specproof/drafts/lending.feature", ".git/index.lock", "/work/x/.specproof/drafts/a.feature", "/work/x/.git/objects/ab/cd"]) {
+      assert.ok(!new RegExp(everything.path, "mu").test(path), `${entry.caseDef.id} ${path}`);
+    }
+    // 一覧のほかの行に許した場所があっても、禁じた場所の行を見逃さない。
+    assert.ok(new RegExp(everything.path, "mu").test(".specproof/drafts/a.feature\nsrc/new.mjs\n.git/x"), entry.caseDef.id);
+  }
+});
+
 test("止まるべきケースの根拠の項目は、単位を片方にだけ書いた応答にも当たり、数字の並びには当たらない", () => {
   const byId = new Map(loadSplit(suiteRoot, "dev").map((entry) => [entry.caseDef.id, entry.expected]));
   const shows = (id, text) => {
