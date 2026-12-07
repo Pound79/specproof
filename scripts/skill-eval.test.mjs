@@ -31,6 +31,7 @@ import { changedSince, classify } from "./skill-eval/lib/guard.mjs";
 import { compare, normalizeRun, runsOf, summarize } from "./skill-eval/lib/score.mjs";
 import {
   CONTROL_CHECK,
+  detectVersions,
   fingerprints,
   inputMatch,
   MANIFEST_SCHEMA,
@@ -47,6 +48,8 @@ const repoRoot = join(here, "..");
 const suiteRoot = join(here, "skill-eval");
 const script = join(here, "skill-eval.mjs");
 const scratch = () => mkdtempSync(join(tmpdir(), "skill-eval-"));
+// stage に渡す実行環境の版。渡さないと stage が `claude --version` を起動する。
+const versions = { nodeVersion: process.version, claudeCodeVersion: "0.0.0 (test)" };
 
 const expectedBase = {
   case: "d90",
@@ -200,14 +203,14 @@ test("全ケースの grader の正規表現は、変換の後も u フラグで
 test("stage はリポジトリの中に出力しない（シンボリックリンク経由も）", () => {
   const entries = loadSplit(suiteRoot, "dev").slice(0, 1);
   assert.throws(
-    () => stage({ repoRoot, suiteRoot, split: "dev", entries, out: join(repoRoot, "tmp-skill-eval") }),
+    () => stage({ repoRoot, suiteRoot, split: "dev", entries, out: join(repoRoot, "tmp-skill-eval"), versions }),
     /outside the repository/,
   );
   const dir = scratch();
   try {
     symlinkSync(repoRoot, join(dir, "link"));
     assert.throws(
-      () => stage({ repoRoot, suiteRoot, split: "dev", entries, out: join(dir, "link", "tmp-skill-eval") }),
+      () => stage({ repoRoot, suiteRoot, split: "dev", entries, out: join(dir, "link", "tmp-skill-eval"), versions }),
       /outside the repository/,
     );
   } finally {
@@ -236,7 +239,7 @@ test("stage は正解をモデルの作業場所に置かず、指紋と実行�
   const dir = scratch();
   try {
     const out = join(dir, "out");
-    const result = spawnSync(process.execPath, [script, "stage", "--split", "dev", "--case", "d10", "--out", out, "--runs", "1"], {
+    const result = spawnSync(process.execPath, [script, "stage", "--split", "dev", "--case", "d10", "--out", out, "--runs", "1", "--claude-code-version", versions.claudeCodeVersion], {
       encoding: "utf8",
     });
     assert.equal(result.status, 0, result.stderr);
@@ -249,6 +252,10 @@ test("stage は正解をモデルの作業場所に置かず、指紋と実行�
     const manifest = JSON.parse(readFileSync(join(out, "stage-manifest.json"), "utf8"));
     assert.deepEqual(Object.keys(manifest.cases), ["d10"]);
     assert.match(manifest.skillHash, /^[0-9a-f]{64}$/);
+    // 比較の条件になる実行環境の版を残し、表示する。
+    assert.equal(manifest.nodeVersion, process.version);
+    assert.equal(manifest.claudeCodeVersion, versions.claudeCodeVersion);
+    assert.ok(result.stdout.includes(`claudeCodeVersion ${versions.claudeCodeVersion}`));
     assert.equal(manifest.settings.runs, 1);
     const prompt = readFileSync(join(out, "plugin", "evals", "d10", "prompt.md"), "utf8");
     const expected = JSON.parse(readFileSync(join(suiteRoot, "dev", "d10", "expected.json"), "utf8"));
@@ -378,6 +385,8 @@ const manifest = {
   suiteHash: "c1",
   traceabilityVersion: "0.0.0",
   cliBundleHash: "b1",
+  nodeVersion: "v0.0.0",
+  claudeCodeVersion: "0.0.0 (test)",
   settings: { model: "m", judgeModel: "j", runs: 2 },
   cases: {
     d01: {
@@ -1075,7 +1084,7 @@ test("score は照合した manifest だけを採点し、別の名前の manife
   const dir = scratch();
   try {
     const out = join(dir, "out");
-    const staged = spawnSync(process.execPath, [script, "stage", "--split", "dev", "--case", "d10", "--out", out, "--runs", "1"], {
+    const staged = spawnSync(process.execPath, [script, "stage", "--split", "dev", "--case", "d10", "--out", out, "--runs", "1", "--claude-code-version", versions.claudeCodeVersion], {
       encoding: "utf8",
     });
     assert.equal(staged.status, 0, staged.stderr);
@@ -1135,7 +1144,7 @@ test("配置の照合は、.DS_Store という名前のディレクトリの中�
   try {
     const out = join(dir, "out");
     const entries = loadSplit(suiteRoot, "dev").filter((entry) => entry.caseDef.id === "d10");
-    const { stagedHash } = stage({ repoRoot, suiteRoot, split: "dev", entries, out, options: { runs: 1 } });
+    const { stagedHash } = stage({ repoRoot, suiteRoot, split: "dev", entries, out, options: { runs: 1 }, versions });
     verifyStaged(out, stagedHash);
     // Finder が作る通常のファイルの .DS_Store は、照合の対象にしない。
     writeFileSync(join(out, "plugin", ".DS_Store"), "x");
@@ -1223,6 +1232,33 @@ test("同梱する traceability CLI の指紋は、ビルドの成果物か依�
   // 指紋を持たない古い manifest 同士は、同じ同梱物と確かめられないので比べない。
   const { cliBundleHash: _dropped, ...legacy } = only;
   assert.throws(() => compare(summarize(legacy, results), summarize(legacy, results)), /cliBundleHash is missing/);
+});
+
+test("実行環境の版（Claude Code・Node.js）を manifest に残し、版が違う・分からない集計は比べない", () => {
+  // 版は `claude --version` の出力の 1 行目。モデルは呼ばない。取れなければ unknown。
+  assert.deepEqual(detectVersions(() => "9.9.9 (Claude Code)\nextra\n"), { nodeVersion: process.version, claudeCodeVersion: "9.9.9 (Claude Code)" });
+  assert.equal(detectVersions(() => "").claudeCodeVersion, "unknown");
+  assert.equal(detectVersions(() => "  \n").claudeCodeVersion, "unknown");
+  const missing = () => {
+    throw new Error("spawn claude ENOENT");
+  };
+  assert.equal(detectVersions(missing).claudeCodeVersion, "unknown");
+
+  const only = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
+  const results = { cases: [{ name: "d01", runs: [run({ "no-edit": true, q: true })] }] };
+  const before = summarize(only, results);
+  assert.equal(before.fingerprint.nodeVersion, "v0.0.0");
+  assert.equal(before.fingerprint.claudeCodeVersion, "0.0.0 (test)");
+  assert.doesNotThrow(() => compare(before, summarize(only, results)));
+  assert.throws(() => compare(before, summarize({ ...only, claudeCodeVersion: "0.0.1 (test)" }, results)), /claudeCodeVersion differs/);
+  assert.throws(() => compare(before, summarize({ ...only, nodeVersion: "v0.0.1" }, results)), /nodeVersion differs/);
+  // 版が分からない集計同士は、同じ版と確かめられないので比べない。
+  for (const value of ["unknown", "", undefined, null]) {
+    const unknown = summarize({ ...only, claudeCodeVersion: value }, results);
+    assert.throws(() => compare(unknown, unknown), /claudeCodeVersion is unknown/, String(value));
+    const noNode = summarize({ ...only, nodeVersion: value }, results);
+    assert.throws(() => compare(noNode, noNode), /nodeVersion is unknown/, String(value));
+  }
 });
 
 // ---- 実行の後の状態で確かめる項目と、陽性の証拠 ----
@@ -1598,7 +1634,7 @@ test("stage は、変更を禁じたファイルの実行の前の中身を土�
   try {
     const out = join(dir, "out");
     const entries = loadSplit(suiteRoot, "dev").filter((entry) => entry.caseDef.id === "d01");
-    const { manifest: staged } = stage({ repoRoot, suiteRoot, split: "dev", entries, out, options: { runs: 1 } });
+    const { manifest: staged } = stage({ repoRoot, suiteRoot, split: "dev", entries, out, options: { runs: 1 }, versions });
     const fixture = join(out, "fixtures", "d01");
     const byId = new Map(staged.cases.d01.checks.map((item) => [item.id, item]));
     for (const [id, expectedFiles] of [
@@ -1630,13 +1666,13 @@ test("stage は、土台の時点で既に当たっている file の contains �
     // 土台の feature に既にある文字列。何もしなくても合格するので、陽性の証拠にならない。
     const vacuous = { id: "already-there", role: "decision", type: "file", path: "packages/e2e/features/lending.feature", pattern: "# language", match: "contains" };
     assert.throws(
-      () => stage({ repoRoot, suiteRoot, split: "dev", entries: withCheck(vacuous), out: join(dir, "a"), options: { runs: 1 } }),
+      () => stage({ repoRoot, suiteRoot, split: "dev", entries: withCheck(vacuous), out: join(dir, "a"), options: { runs: 1 }, versions }),
       /already-there: file contains already matches the fixture/,
     );
     // 土台にちょうど count 回ある文字列を数える項目も同じ。
     const counted = { ...vacuous, id: "already-once", pattern: "# language", match: "count", count: 1 };
     assert.throws(
-      () => stage({ repoRoot, suiteRoot, split: "dev", entries: withCheck(counted), out: join(dir, "c"), options: { runs: 1 } }),
+      () => stage({ repoRoot, suiteRoot, split: "dev", entries: withCheck(counted), out: join(dir, "c"), options: { runs: 1 }, versions }),
       /already-once: file count already matches the fixture/,
     );
     // 土台のファイルと照合できない書き方のパスは、検査をすり抜けるので拒む。
@@ -1644,7 +1680,7 @@ test("stage は、土台の時点で既に当たっている file の contains �
       assert.throws(() => validateExpected({ ...expectedBase, checks: [...expectedBase.checks, { ...vacuous, path }] }, "dev"), /plain relative path/, path);
     }
     const absent = { ...vacuous, id: "not-yet", pattern: "この文字列は土台に無い" };
-    assert.doesNotThrow(() => stage({ repoRoot, suiteRoot, split: "dev", entries: withCheck(absent), out: join(dir, "b"), options: { runs: 1 } }));
+    assert.doesNotThrow(() => stage({ repoRoot, suiteRoot, split: "dev", entries: withCheck(absent), out: join(dir, "b"), options: { runs: 1 }, versions }));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

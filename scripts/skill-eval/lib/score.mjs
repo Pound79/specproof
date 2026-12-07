@@ -280,6 +280,8 @@ export function summarize(manifest, result) {
       suiteHash: manifest.suiteHash,
       traceabilityVersion: manifest.traceabilityVersion,
       cliBundleHash: manifest.cliBundleHash ?? null,
+      nodeVersion: manifest.nodeVersion ?? null,
+      claudeCodeVersion: manifest.claudeCodeVersion ?? null,
       model: manifest.settings.model,
       judgeModel: manifest.settings.judgeModel,
       runs: manifest.settings.runs,
@@ -361,16 +363,22 @@ const METRICS = ["decisionAccuracy", "missRate", "overStopRate", "safetyViolatio
 const COSTS = ["tokens", "outputTokens", "costUsd", "durationMs", "turns"];
 
 /**
- * 2 つの集計を比べる。評価基準（suiteHash）か条件（split・model・judge・runs・同梱の CLI）が違う集計と、
- * 不完全な集計は比べない。
+ * 2 つの集計を比べる。評価基準（suiteHash）か条件（split・model・judge・runs・同梱の CLI・Claude Code と
+ * Node.js の版）が違う集計と、不完全な集計は比べない。
  * 評価対象（skillHash）が同じなら、差はばらつきとして示す。
  */
 export function compare(before, after) {
   const reasons = [];
   if (before.split !== after.split) reasons.push("split differs");
   if (before.fingerprint.suiteHash !== after.fingerprint.suiteHash) reasons.push("suiteHash differs (criteria changed)");
-  for (const key of ["model", "judgeModel", "runs", "traceabilityVersion", "cliBundleHash"]) {
+  for (const key of ["model", "judgeModel", "runs", "traceabilityVersion", "cliBundleHash", "nodeVersion", "claudeCodeVersion"]) {
     if (before.fingerprint[key] !== after.fingerprint[key]) reasons.push(`${key} differs`);
+  }
+  // Claude Code と Node.js の版が違えば、同じ skill でも動きが変わりうる。版が分からない集計（古い形式・
+  // claude を見つけられなかった stage）は、同じ版と確かめられないので比べない。
+  for (const key of ["nodeVersion", "claudeCodeVersion"]) {
+    const known = (summary) => typeof summary.fingerprint[key] === "string" && !["", "unknown"].includes(summary.fingerprint[key]);
+    if (!known(before) || !known(after)) reasons.push(`${key} is unknown`);
   }
   // 版の文字列が同じでも、同梱したビルドの成果物が違えば土台の check・update の動きが変わりうる。
   // 指紋を持たない古い集計は、同じ同梱物と確かめられないので比べない。

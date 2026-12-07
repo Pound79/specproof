@@ -18,7 +18,7 @@ import { parseArgs } from "node:util";
 import { loadSplit, loadSuite, SPLITS } from "./skill-eval/lib/cases.mjs";
 import { changedSince, classify } from "./skill-eval/lib/guard.mjs";
 import { compare, summarize } from "./skill-eval/lib/score.mjs";
-import { MANIFEST_SCHEMA, stage, verifyStaged } from "./skill-eval/lib/stage.mjs";
+import { detectVersions, MANIFEST_SCHEMA, stage, verifyStaged } from "./skill-eval/lib/stage.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..");
@@ -60,6 +60,7 @@ function stageCommand(args) {
       "judge-model": { type: "string" },
       "max-cost-usd": { type: "string" },
       concurrency: { type: "string" },
+      "claude-code-version": { type: "string" },
     },
   });
   if (!SPLITS.includes(values.split ?? "")) throw new Error(`skill-eval: --split must be one of ${SPLITS.join(", ")}`);
@@ -79,12 +80,17 @@ function stageCommand(args) {
       maxCostUsd: values["max-cost-usd"] && positiveNumber("max-cost-usd", values["max-cost-usd"]),
     }).filter(([, value]) => value !== undefined),
   );
-  const { out, manifest, command, stagedHash } = stage({ repoRoot, suiteRoot, split: values.split, entries, out: values.out, options });
+  // 評価を別の環境で実行するときは、その環境の `claude --version` の出力を渡す（渡さなければ手元の版）。
+  const given = values["claude-code-version"]?.trim();
+  const versions = given ? { nodeVersion: process.version, claudeCodeVersion: given } : detectVersions();
+  const { out, manifest, command, stagedHash } = stage({ repoRoot, suiteRoot, split: values.split, entries, out: values.out, options, versions });
   print(
     [
       `staged ${Object.keys(manifest.cases).length} ${values.split} case(s) in ${out}`,
       `skillHash ${manifest.skillHash}`,
       `suiteHash ${manifest.suiteHash}`,
+      `nodeVersion ${manifest.nodeVersion}`,
+      `claudeCodeVersion ${manifest.claudeCodeVersion}`,
       `stagedHash ${stagedHash}`,
       "",
       "Keep stagedHash outside the output directory and pass it to score with --staged-hash.",

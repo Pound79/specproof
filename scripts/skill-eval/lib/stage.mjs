@@ -2,6 +2,7 @@
 //
 // grader の書式（frontmatter のキー）は Claude Code の埋め込みリファレンスの要約に基づく推測を含む。
 // 較正の実行で食い違いが分かったら、このファイルの toGraders と toPromptFile だけを直す。
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
@@ -175,6 +176,22 @@ const quoteForShell = (path) => {
   return `'${path}'`;
 };
 
+/**
+ * 比較の条件に残す実行環境の版: stage を動かした Node.js と、手元の Claude Code（`claude --version`。
+ * モデルは呼ばない）。取れなければ "unknown" と残し、compare は unknown を含む集計を比べない。
+ * 記録するのは stage の時点の版。評価を別の環境で実行するなら、その環境の版を渡す。
+ */
+export function detectVersions(readClaudeVersion = () => execFileSync("claude", ["--version"], { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "ignore"] })) {
+  let claudeCodeVersion = "unknown";
+  try {
+    const [line = ""] = String(readClaudeVersion()).trim().split(/\r?\n/);
+    if (line.trim() !== "") claudeCodeVersion = line.trim();
+  } catch {
+    // claude が無い・起動できない環境では unknown のまま。
+  }
+  return { nodeVersion: process.version, claudeCodeVersion };
+}
+
 /** 評価対象（skill）の指紋と、評価基準（split のケース・使う土台・採点のコード）の指紋。 */
 export function fingerprints(repoRoot, suiteRoot, split, fixtures) {
   const skillHash = treeHash(
@@ -269,7 +286,7 @@ export function runCommand(out, options) {
  * entries（loadSplit の結果）を out に配置する。out はリポジトリの外で、まだ無いこと。
  * 返り値は manifest（集計と比較に使う）と、人が実行するコマンド。
  */
-export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, options = {} }) {
+export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, options = {}, versions = detectVersions() }) {
   const settings = { ...DEFAULTS, ...options };
   const out = assertOutside(repoRoot, outDir);
   const plugin = join(out, "plugin");
@@ -337,6 +354,8 @@ export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, option
     ...fingerprints(repoRoot, suiteRoot, split, fixtures),
     traceabilityVersion: traceability.version,
     cliBundleHash: cliBundleHash(repoRoot),
+    nodeVersion: versions.nodeVersion,
+    claudeCodeVersion: versions.claudeCodeVersion,
     settings,
     cases,
   };
