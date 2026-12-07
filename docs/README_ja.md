@@ -13,5 +13,6 @@
 | 脆弱性を報告する・信頼境界を確認する | [セキュリティポリシー](../SECURITY_ja.md)、[セキュリティモデル](security-model.md) |
 | 貢献する・検査を流す | [貢献手順](../CONTRIBUTING_ja.md)、[品質基準](quality-gates.md)、[行動規範](../CODE_OF_CONDUCT_ja.md) |
 | PR をレビューする・レビュアーを評価する | [レビュー規約](../REVIEW_ja.md)、[レビュアーの評価](review-evals.md) |
+| skill の回帰を評価する | [skill の回帰評価](skill-evals.md) |
 | リリースする・更新する | [リリース手順](../RELEASING_ja.md)、[変更履歴](../CHANGELOG.md) |
 | 設計の判断・過去の調査を調べる | [ロードマップ](roadmap.md)、[ADR の決定要旨](adr/README_ja.md)、[履歴索引](history/README_ja.md) |

@@ -18,6 +18,7 @@ spec <-> impl <-> feature のトレーサビリティ駆動 BDD フローを、f
 | セキュリティ・信頼境界 | [security-model](docs/security-model.md)、[SECURITY.md](SECURITY.md) | `packages/traceability/src/resolve.ts`、`cli/src/path-security.ts`、`templates/*/github-workflows/` |
 | scaffold・agent 導入 | [cli README](cli/README.md) | `cli/src/detect.ts` / `init.ts` / `setup-agent.ts` |
 | PR レビュー・受け入れ判定 | [レビュー規約](REVIEW_ja.md)、[レビュアーの評価](docs/review-evals.md) | `.github/PULL_REQUEST_TEMPLATE.md`、`scripts/review-eval.mjs`、`scripts/review-eval/cases/` |
+| skill の回帰評価 | [skill の回帰評価](docs/skill-evals.md) | `scripts/skill-eval.mjs`、`scripts/skill-eval/` |
 
 ID 台帳は [ADR 0008](docs/adr/0008-flow-layer-separation.md) の採択済み未実装契約。
 S1/S2 に追加しない。CLI で実行済み GREEN は判定せず、run は別ツールの責務。
