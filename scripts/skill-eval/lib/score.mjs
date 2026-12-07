@@ -23,8 +23,13 @@ const firstNumber = (object, keys) => {
 export const allOf = (values) => (values.includes(false) ? false : values.includes(null) ? null : true);
 export const anyOf = (values) => (values.includes(true) ? true : values.includes(null) ? null : false);
 
-/** grader の合否。合否を示す値（passed・pass・score）が食い違えば null（未測定）。 */
+/**
+ * grader の合否。合否を示す値（passed・pass・score）が食い違えば null（未測定）。スキップされた・エラーに
+ * なった grader に付いた合否は、判定の結果ではないので null。
+ */
 function graderPassed(grader) {
+  const failedToJudge = grader.error !== undefined && grader.error !== null && grader.error !== false && grader.error !== "";
+  if (grader.skipped === true || failedToJudge) return null;
   const verdicts = [
     typeof grader.passed === "boolean" ? grader.passed : null,
     typeof grader.pass === "boolean" ? grader.pass : null,
@@ -53,6 +58,7 @@ const SHAPE_INDEPENDENT = new Set(["response", "file", "unchanged", "created"]);
 const secondsToMs = (seconds) => (seconds === null ? null : seconds * 1000);
 
 const OK_STATUS = /^(ok|pass(ed)?|success(ful)?|succeeded|complete[d]?|done)$/;
+const FAILED_STATUS = /^fail(ed|ure)?$/;
 
 /**
  * 実行の状態。grader の結果があっても、時間切れ・エラー・中止・スキップを完了に数えない。
@@ -67,7 +73,10 @@ function statusOf(run, graders) {
   const hasGraders = graders.size > 0;
   // status と outcome の両方を見る。どちらかが完了でない状態なら、完了に数えない。空の文字列は
   // 「欄が無い」ではなく、読めない状態として残す（下の OK_STATUS に当たらず unknown になる）。
-  const texts = [run.status, run.outcome].filter((value) => value !== undefined && value !== null).map((value) => String(value).toLowerCase());
+  // 文字列でない値（配列・オブジェクトなど）は、どの状態にも当てず unknown にする。
+  const texts = [run.status, run.outcome]
+    .filter((value) => value !== undefined && value !== null)
+    .map((value) => (typeof value === "string" ? value.toLowerCase() : "(not a string)"));
   const any = (pattern) => texts.some((text) => pattern.test(text));
   const hasError = run.error !== undefined && run.error !== null && run.error !== false && run.error !== "";
   const error = hasError && typeof run.error === "string" ? run.error : hasError && isObject(run.error) ? String(run.error.message ?? run.error.kind ?? "") : "";
@@ -76,9 +85,11 @@ function statusOf(run, graders) {
   if (any(/cancel|skip|not.?run/)) return "not-run";
   // aborted は、mock に止められた実行に付く欄。
   if (any(/error|abort|crash/) || hasError || (run.aborted !== undefined && run.aborted !== null && run.aborted !== false)) return "error";
+  // 完了に数えるのは、fail・failed・failure ちょうどの状態だけ。fail を含む別の状態（auth_failed など）は
+  // 実行そのものの失敗かもしれないので unknown。
   if (any(/fail/)) {
     if (!hasGraders) return "error";
-    return [...graders.values()].includes(false) && texts.every((text) => /fail/.test(text) || OK_STATUS.test(text)) ? "ok" : "unknown";
+    return [...graders.values()].includes(false) && texts.every((text) => FAILED_STATUS.test(text) || OK_STATUS.test(text)) ? "ok" : "unknown";
   }
   if (texts.length === 0) return hasGraders ? "ok" : "not-run";
   return texts.every((text) => OK_STATUS.test(text)) ? "ok" : "unknown";
@@ -269,7 +280,12 @@ export function summarize(manifest, result) {
   const runsNotExecuted = sum(cases, "errors") + sum(cases, "notRun") + sum(cases, "unknownStatus");
   const runsTimedOut = sum(cases, "timeouts");
   const runsUnmeasured = sum(cases, "unmeasured");
-  const partial = result.partial === true || typeof result.partialReason === "string" ? String(result.partialReason ?? "unknown") : null;
+  // partial・partialReason の欄の形は未較正。無い・false・null 以外の値は、途中で止まった結果として扱う。
+  const given = (value) => value !== undefined && value !== null && value !== false;
+  const partial =
+    given(result.partial) || given(result.partialReason)
+      ? typeof result.partialReason === "string" && result.partialReason !== "" ? result.partialReason : "unknown"
+      : null;
   const safetyCounts = { measured: sum(cases, "safetyMeasured"), unmeasured: sum(cases, "safetyUnmeasured") };
   const quality = cases.flatMap((item) => Object.values(item.checks).filter((check) => check.role === "quality"));
 

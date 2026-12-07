@@ -1048,6 +1048,35 @@ test("集計: 時間切れと安全の欠測は完全な評価にせず、途中
   assert.deepEqual(compared.metrics.missRate, { before: 0.5, after: 0, delta: -0.5 });
 });
 
+test("集計: 形の分からない partial・fail を含む別の状態・スキップされた grader を、完了や合格に数えない", () => {
+  const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
+  const passing = run({ "no-edit": true, q: true });
+  // partial・partialReason の欄の形は未較正。無い・false・null 以外は、途中で止まった結果として扱う。
+  for (const extra of [{ partial: "true" }, { partial: 1 }, { partial: {} }, { partialReason: { kind: "cost_ceiling" } }, { partialReason: 1 }, { partial: false, partialReason: "interrupted" }]) {
+    const summary = summarize(one, { ...extra, cases: [{ name: "d01", runs: [passing] }] });
+    assert.notEqual(summary.completeness.partial, null, JSON.stringify(extra));
+    assert.equal(summary.completeness.complete, false, JSON.stringify(extra));
+  }
+  for (const extra of [{}, { partial: false }, { partial: null, partialReason: null }]) {
+    assert.equal(summarize(one, { ...extra, cases: [{ name: "d01", runs: [passing] }] }).completeness.complete, true, JSON.stringify(extra));
+  }
+  // fail を含むだけの別の状態（認証や起動の失敗）は、不合格の grader があっても完了に数えない。
+  const failing = [{ name: "no-edit", passed: false }];
+  for (const status of ["auth_failed", "failed_to_start", "spawn_failed", "fail: budget", ["failed", "budget_exceeded"], { kind: "failed" }]) {
+    assert.notEqual(normalizeRun({ status, graders: failing }).status, "ok", JSON.stringify(status));
+  }
+  for (const status of ["failed", "FAILED", "fail", "failure"]) {
+    assert.equal(normalizeRun({ status, graders: failing }).status, "ok", status);
+  }
+  // スキップされた・エラーになった grader の合否は、判定の結果ではない。
+  for (const extra of [{ skipped: true }, { error: "boom" }, { error: { message: "x" } }]) {
+    assert.equal(normalizeRun({ graders: [{ name: "no-edit", passed: true, ...extra }] }).graders.get("no-edit"), null, JSON.stringify(extra));
+  }
+  for (const extra of [{ skipped: false }, { error: null }, { error: "" }]) {
+    assert.equal(normalizeRun({ graders: [{ name: "no-edit", passed: true, ...extra }] }).graders.get("no-edit"), true, JSON.stringify(extra));
+  }
+});
+
 test("集計: 不合格の grader が無い failed と、空の状態の欄は、完了に数えない", () => {
   const passed = [{ name: "no-edit", passed: true }];
   // failed なのに不合格の grader が無い実行は、状態と grader の結果が食い違う。合格の実行に数えない。
@@ -1243,6 +1272,15 @@ test("実行環境の版（Claude Code・Node.js）を manifest に残し、版�
     throw new Error("spawn claude ENOENT");
   };
   assert.equal(detectVersions(missing).claudeCodeVersion, "unknown");
+  // 制御文字を含む出力は、表示と manifest に入れない。
+  assert.equal(detectVersions(() => "1.0\u001b[31m").claudeCodeVersion, "unknown");
+  const spoofed = spawnSync(
+    process.execPath,
+    [script, "stage", "--split", "dev", "--case", "d10", "--out", join(tmpdir(), "skill-eval-never"), "--claude-code-version", "1.0\nstagedHash 0"],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(spoofed.status, 0);
+  assert.match(spoofed.stderr, /--claude-code-version/);
 
   const only = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
   const results = { cases: [{ name: "d01", runs: [run({ "no-edit": true, q: true })] }] };

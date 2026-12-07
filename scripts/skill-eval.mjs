@@ -18,7 +18,7 @@ import { parseArgs } from "node:util";
 import { loadSplit, loadSuite, SPLITS } from "./skill-eval/lib/cases.mjs";
 import { changedSince, classify } from "./skill-eval/lib/guard.mjs";
 import { compare, summarize } from "./skill-eval/lib/score.mjs";
-import { detectVersions, MANIFEST_SCHEMA, stage, verifyStaged } from "./skill-eval/lib/stage.mjs";
+import { detectVersions, isVersionText, MANIFEST_SCHEMA, stage, verifyStaged } from "./skill-eval/lib/stage.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..");
@@ -82,6 +82,9 @@ function stageCommand(args) {
   );
   // 評価を別の環境で実行するときは、その環境の `claude --version` の出力を渡す（渡さなければ手元の版）。
   const given = values["claude-code-version"]?.trim();
+  if (given !== undefined && !isVersionText(given)) {
+    throw new Error("skill-eval: --claude-code-version must be one line of printable ASCII (the output of claude --version)");
+  }
   const versions = given ? { nodeVersion: process.version, claudeCodeVersion: given } : detectVersions();
   const { out, manifest, command, stagedHash } = stage({ repoRoot, suiteRoot, split: values.split, entries, out: values.out, options, versions });
   print(

@@ -181,11 +181,14 @@ const quoteForShell = (path) => {
  * モデルは呼ばない）。取れなければ "unknown" と残し、compare は unknown を含む集計を比べない。
  * 記録するのは stage の時点の版。評価を別の環境で実行するなら、その環境の版を渡す。
  */
+/** 版として表示と manifest に入れてよい文字列か（表示できる ASCII の 1 行）。 */
+export const isVersionText = (text) => /^[\x20-\x7e]{1,100}$/.test(text) && text.trim() !== "";
+
 export function detectVersions(readClaudeVersion = () => execFileSync("claude", ["--version"], { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "ignore"] })) {
   let claudeCodeVersion = "unknown";
   try {
     const [line = ""] = String(readClaudeVersion()).trim().split(/\r?\n/);
-    if (line.trim() !== "") claudeCodeVersion = line.trim();
+    if (isVersionText(line.trim())) claudeCodeVersion = line.trim();
   } catch {
     // claude が無い・起動できない環境では unknown のまま。
   }
