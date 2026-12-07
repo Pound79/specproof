@@ -181,7 +181,9 @@ and counts it in `runs.controlFailed`.
 - In a run where the control (`input-shape-control`) does not match, checks that depend on the tool input shape
   (`tool`, `anyOf`) are combined as unmeasured. A fail confirmed by a check that does not depend on it
   (`response`, `file`, `unchanged`, `created`) stays.
-- Partial results (cases without results, too few or too many runs, errored or unexecuted runs, completed runs
+- In a run that hit the cost ceiling (`skippedPaidGraders`), LLM graders are marked as failed without being
+  judged. They are unmeasured, not failed.
+- Partial results (the whole result stopped early, cases without results, too few or too many runs, errored or unexecuted runs, completed runs
   whose decision could not be measured) are still
   summarized, but `completeness.complete` is `false` and the reasons are listed. `compare` does not compare an
   incomplete summary.

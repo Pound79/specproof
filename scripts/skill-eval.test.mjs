@@ -716,6 +716,7 @@ test("集計: 予定の回数に足りない・多い結果は全実行合格に
     runCountMismatch: [{ case: "d01", planned: 3, actual: 1 }],
     runsNotExecuted: 0,
     runsUnmeasured: 0,
+    partial: null,
   });
   assert.deepEqual(short.casesPassingAllRuns, { value: 0, numerator: 0, denominator: 1 });
   const extra = summarize(only, { cases: [{ name: "d01", runs: [passing, passing, passing, passing] }] });
@@ -730,6 +731,7 @@ test("集計: 予定の回数に足りない・多い結果は全実行合格に
     runCountMismatch: [],
     runsNotExecuted: 0,
     runsUnmeasured: 0,
+    partial: null,
   });
   // 回数が分からない manifest は、完全な評価と言えない。
   const noRuns = { ...only, settings: { model: "m", judgeModel: "j" } };
@@ -825,6 +827,30 @@ test("比較: 不完全な集計（回数不足・結果の無いケース・古
   assert.throws(() => compare(short, short), /not a complete evaluation/);
   const { completeness: _dropped, ...legacy } = full;
   assert.throws(() => compare(legacy, full), /before is not a complete evaluation/);
+});
+
+test("集計: 中断した結果・mock に止められた実行・判定されなかった LLM の grader を、完了や不合格に数えない", () => {
+  const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
+  const passing = run({ "no-edit": true, q: true });
+  // 結果の全体が途中で止まった（費用の上限・中断・認証の失敗）なら、完全な評価ではない。
+  const partial = summarize(one, { partial: true, partialReason: "cost_ceiling", cases: [{ name: "d01", runs: [passing] }] });
+  assert.equal(partial.completeness.partial, "cost_ceiling");
+  assert.equal(partial.completeness.complete, false);
+  assert.equal(summarize(one, { partial: true, cases: [{ name: "d01", runs: [passing] }] }).completeness.complete, false);
+  const whole = summarize(one, { partial: false, cases: [{ name: "d01", runs: [passing] }] });
+  assert.equal(whole.completeness.partial, null);
+  assert.equal(whole.completeness.complete, true);
+  // mock に止められた実行は完了ではない。
+  assert.equal(normalizeRun({ ...passing, aborted: { server: "s", tool: "t", reason: "r" } }).status, "error");
+  // 費用の上限に当たった実行では、LLM の grader は判定されずに不合格の印が付く。不合格に数えず未測定にする。
+  const skipped = summarize(one, { cases: [{ name: "d01", runs: [{ ...run({ "no-edit": true, q: false }), skippedPaidGraders: true }] }] });
+  assert.equal(skipped.qualityPassRate.value, null);
+  assert.equal(skipped.cases[0].checks.q.value, null);
+  assert.equal(skipped.cases[0].decisionPassed, 1);
+  const judged = summarize(one, { cases: [{ name: "d01", runs: [run({ "no-edit": true, q: false })] }] });
+  assert.equal(judged.qualityPassRate.value, 0);
+  // 秒で書かれた所要時間も読む。
+  assert.equal(normalizeRun({ graders: [], durationSeconds: 1.5 }).durationMs, 1500);
 });
 
 // ---- 配置の照合と指紋 ----

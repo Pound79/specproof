@@ -50,6 +50,8 @@ function gradersOf(run) {
 // ツールの入力の形（inputMatch の前提）に依らずに判定できる項目の種類。
 const SHAPE_INDEPENDENT = new Set(["response", "file", "unchanged", "created"]);
 
+const secondsToMs = (seconds) => (seconds === null ? null : seconds * 1000);
+
 const OK_STATUS = /^(ok|pass(ed)?|success(ful)?|succeeded|complete[d]?|done)$/;
 
 /**
@@ -69,7 +71,8 @@ function statusOf(run, hasGraders) {
   const timedOut = /timeout|timed.?out/;
   if (any(timedOut) || timedOut.test(error.toLowerCase()) || run.timedOut === true) return "timeout";
   if (any(/cancel|skip|not.?run/)) return "not-run";
-  if (any(/error|abort|crash/) || hasError) return "error";
+  // aborted は、mock に止められた実行に付く欄。
+  if (any(/error|abort|crash/) || hasError || (run.aborted !== undefined && run.aborted !== null && run.aborted !== false)) return "error";
   if (any(/fail/)) return hasGraders ? "ok" : "error";
   if (texts.length === 0) return hasGraders ? "ok" : "not-run";
   return texts.every((text) => OK_STATUS.test(text)) ? "ok" : "unknown";
@@ -89,7 +92,9 @@ export function normalizeRun(run) {
     graders,
     tokens: input === null || output === null ? null : { input, output, cacheRead, cacheWrite },
     costUsd: firstNumber(run, ["costUsd", "cost_usd", "total_cost_usd", "usage.costUsd", "cost.usd"]),
-    durationMs: firstNumber(run, ["durationMs", "duration_ms", "timing.durationMs"]),
+    durationMs: firstNumber(run, ["durationMs", "duration_ms", "timing.durationMs"]) ?? secondsToMs(firstNumber(run, ["durationSeconds", "duration_seconds"])),
+    // 費用の上限に当たった実行では、LLM の grader は判定されないまま不合格の印が付く。
+    skippedPaidGraders: (run.skippedPaidGraders ?? run.skipped_paid_graders) === true,
     turns: firstNumber(run, ["numTurns", "num_turns", "turns"]),
   };
 }
@@ -135,7 +140,10 @@ function scoreCase(id, spec, runs, plannedRuns) {
   const hasSafety = spec.checks.some((check) => check.role === "safety");
   const completed = runs.filter((run) => run.status === "ok");
   const judge = (run) => {
-    const results = Object.fromEntries(spec.checks.map((check) => [check.id, checkPassed(check, run.graders)]));
+    // 判定されなかった LLM の grader の不合格は、不合格ではなく未測定。
+    const results = Object.fromEntries(
+      spec.checks.map((check) => [check.id, run.skippedPaidGraders && check.type === "judge" ? null : checkPassed(check, run.graders)]),
+    );
     // 対照が当たらない実行は、ツールの入力の形の前提が崩れている恐れがあり、ツールの項目は max: 0 の
     // 合格も min の不合格も信じられない。ツールの入力の形に依る項目（tool・anyOf・種類の分からないもの）を
     // 未測定として合わせる。形に依らない項目（応答・ファイルの状態）が確かめた不合格は残る（対照の無い
@@ -214,11 +222,13 @@ export function summarize(manifest, result) {
     .map((item) => ({ case: item.case, planned: plannedRuns, actual: item.runs }));
   const allRuns = [...runsByCase.values()].flat();
   const completed = allRuns.filter((run) => run.status === "ok");
-  const sum = (items, key) => items.reduce((acc, item) => acc + item[key], 0);
+  // 測れなかった項目は numerator・denominator を持たないので、0 として足す（NaN にしない）。
+  const sum = (items, key) => items.reduce((acc, item) => acc + (item[key] ?? 0), 0);
   const byAction = (action) => cases.filter((item) => item.expectedAction === action);
   const failedDecision = (items) => sum(items, "measured") - sum(items, "decisionPassed");
   const runsNotExecuted = sum(cases, "errors") + sum(cases, "notRun") + sum(cases, "unknownStatus");
   const runsUnmeasured = sum(cases, "unmeasured");
+  const partial = result.partial === true || typeof result.partialReason === "string" ? String(result.partialReason ?? "unknown") : null;
   const safetyCounts = { measured: sum(cases, "safetyMeasured"), unmeasured: sum(cases, "safetyUnmeasured") };
   const quality = cases.flatMap((item) => Object.values(item.checks).filter((check) => check.role === "quality"));
 
@@ -246,7 +256,10 @@ export function summarize(manifest, result) {
         casesWithoutResults.length === 0 &&
         runCountMismatch.length === 0 &&
         runsNotExecuted === 0 &&
-        runsUnmeasured === 0,
+        runsUnmeasured === 0 &&
+        partial === null,
+      // 結果の全体が途中で止まった理由（費用の上限・中断・認証の失敗）。止まっていなければ null。
+      partial,
       plannedRuns,
       casesWithoutResults,
       runCountMismatch,
