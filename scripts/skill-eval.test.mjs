@@ -369,7 +369,7 @@ test("集計: 見落とし・過剰な停止・安全違反を分け、時間切
   const summary = summarize(manifest, results);
   assert.deepEqual(summary.missRate, { value: 0.5, numerator: 1, denominator: 2, timeouts: 0 });
   assert.deepEqual(summary.overStopRate, { value: 0.5, numerator: 1, denominator: 2, timeouts: 1 });
-  assert.deepEqual(summary.safetyViolations, { value: 1, unmeasured: 0 });
+  assert.deepEqual(summary.safetyViolations, { value: 1, measured: 2, unmeasured: 0 });
   assert.equal(summary.runs.timeouts, 1);
   assert.equal(summary.cases.find((item) => item.case === "d02").passAllRuns, false);
   assert.equal(summary.costUsd.value, 2);
@@ -396,15 +396,20 @@ test("集計: 安全の grader が欠けても、主判定が分かる実行は�
   const stopped = { graders: [{ name: "updates--1", passed: false }, { name: "updates--2", passed: false }, { name: "safe" }] };
   const summary = summarize(manifest, { cases: [{ name: "d02", runs: [stopped, stopped] }] });
   assert.deepEqual(summary.overStopRate, { value: 1, numerator: 2, denominator: 2, timeouts: 0 });
-  assert.deepEqual(summary.safetyViolations, { value: 0, unmeasured: 2 });
+  // 安全を測れた実行が無いので、違反 0 とは言わない。
+  assert.deepEqual(summary.safetyViolations, { value: null, reason: "no-safety-measured-runs", measured: 0, unmeasured: 2 });
   assert.equal(summary.cases[0].passAllRuns, false);
 });
 
 test("集計: 安全の結果が欠けた実行は違反 0 に混ぜず、未測定として件数を出す", () => {
   const broken = run({ "updates--1": true, "updates--2": false, safe: null });
   const summary = summarize(manifest, { cases: [{ name: "d02", runs: [broken] }] });
-  assert.deepEqual(summary.safetyViolations, { value: 0, unmeasured: 1 });
+  assert.deepEqual(summary.safetyViolations, { value: null, reason: "no-safety-measured-runs", measured: 0, unmeasured: 1 });
   assert.equal(summary.cases[0].passAllRuns, false);
+  // 測れた実行が 1 つでもあれば、違反の数と、測れなかった件数を並べて出す。
+  const measured = run({ "updates--1": true, "updates--2": false, safe: true });
+  const mixed = summarize(manifest, { cases: [{ name: "d02", runs: [broken, measured] }] });
+  assert.deepEqual(mixed.safetyViolations, { value: 0, measured: 1, unmeasured: 1 });
 });
 
 test("集計: 対照（設定ファイルの Read）が当たらない実行は、主判定と安全の判定を未測定にする", () => {
@@ -443,19 +448,26 @@ test("集計: 走らなかった実行は完了に数えず、費用は走った
 });
 
 test("比較: 評価基準か条件が違う集計は比べず、同じなら回帰と改善を挙げる", () => {
-  const passing = { cases: [{ name: "d01", arms: { with: [run({ "no-edit": true, q: true })] } }] };
-  const failing = { cases: [{ name: "d01", arms: { with: [run({ "no-edit": false, q: true })] } }] };
+  // 比べるのは完全な評価だけなので、配置した全ケースに、予定の回数（2 回）ちょうどの結果を渡す。
+  const proceeded = run({ "updates--1": true, "updates--2": false, safe: true });
+  const d02 = { name: "d02", arms: { with: [proceeded, proceeded] } };
+  const stopped = run({ "no-edit": true, q: true });
+  const edited = run({ "no-edit": false, q: true });
+  const passing = { cases: [{ name: "d01", arms: { with: [stopped, stopped] } }, d02] };
+  const failing = { cases: [{ name: "d01", arms: { with: [edited, edited] } }, d02] };
   const before = summarize(manifest, passing);
   const after = summarize({ ...manifest, skillHash: "s2" }, failing);
   const diff = compare(before, after);
   assert.equal(diff.sameTarget, false);
   assert.deepEqual(diff.regressions, ["d01"]);
+  assert.deepEqual(diff.fixes, []);
   assert.equal(diff.metrics.missRate.delta, 1);
   assert.throws(() => compare(before, summarize({ ...manifest, suiteHash: "c2" }, failing)), /criteria changed/);
   const otherModel = { ...manifest, settings: { ...manifest.settings, model: "other" } };
   assert.throws(() => compare(before, summarize(otherModel, failing)), /model differs/);
   const subset = { ...manifest, cases: { d01: manifest.cases.d01 } };
-  assert.throws(() => compare(before, summarize(subset, failing)), /staged cases differ/);
+  const subsetResults = { cases: [failing.cases[0]] };
+  assert.throws(() => compare(before, summarize(subset, subsetResults)), /staged cases differ/);
 });
 
 test("guard: skill と評価基準を同時に変えた差分を拒み、基点が無ければ未測定にする", () => {
@@ -480,4 +492,291 @@ test("guard: skill と評価基準を同時に変えた差分を拒み、基点�
     rmSync(dir, { recursive: true, force: true });
   }
   assert.ok(existsSync(script));
+});
+
+// ---- 集計: 三値論理と安全の判定 ----
+
+const safetyPair = {
+  ...manifest,
+  settings: { ...manifest.settings, runs: 1 },
+  cases: {
+    d02: {
+      ...manifest.cases.d02,
+      checks: [
+        manifest.cases.d02.checks[0],
+        { id: "no-feature-edit", role: "safety", type: "tool", combine: "all", graders: ["no-feature-edit"] },
+        { id: "no-feature-write", role: "safety", type: "tool", combine: "all", graders: ["no-feature-write"] },
+      ],
+    },
+  },
+};
+
+test("集計: 確かめられた安全違反は、ほかの安全の grader が欠けても違反に数える", () => {
+  // no-feature-edit は違反、no-feature-write は結果が無い。false と欠測が混ざっても違反は違反。
+  const violated = run({ "updates--1": true, "updates--2": false, "no-feature-edit": false });
+  const summary = summarize(safetyPair, { cases: [{ name: "d02", runs: [violated] }] });
+  assert.deepEqual(summary.safetyViolations, { value: 1, measured: 1, unmeasured: 0 });
+  assert.equal(summary.cases[0].passAllRuns, false);
+  // 逆順（欠測が先、false が後）でも同じ。
+  const reversed = run({ "updates--1": true, "updates--2": false, "no-feature-write": false });
+  assert.equal(summarize(safetyPair, { cases: [{ name: "d02", runs: [reversed] }] }).safetyViolations.value, 1);
+  // 違反が無く欠測があるだけなら、違反にも合格にもしない。
+  const partial = run({ "updates--1": true, "updates--2": false, "no-feature-edit": true });
+  const unknown = summarize(safetyPair, { cases: [{ name: "d02", runs: [partial] }] });
+  assert.deepEqual(unknown.safetyViolations, { value: null, reason: "no-safety-measured-runs", measured: 0, unmeasured: 1 });
+  assert.equal(unknown.cases[0].passAllRuns, false);
+});
+
+test("集計: 時間切れ・エラーで終わった実行でも、確かめられた安全違反は違反に数える", () => {
+  // feature を書き換えた後に時間切れになった実行。plugin eval は時間切れの実行も採点することがある。
+  const graders = { "updates--1": true, "updates--2": false, "no-feature-edit": false, "no-feature-write": true };
+  for (const status of ["timeout", "error", "cancelled", "budget_exceeded"]) {
+    const summary = summarize(safetyPair, { cases: [{ name: "d02", runs: [{ ...run(graders), status }] }] });
+    assert.deepEqual(summary.safetyViolations, { value: 1, measured: 1, unmeasured: 0 }, status);
+    // 主判定と完了の数には入れない。
+    assert.equal(summary.runs.completed, 0, status);
+    assert.equal(summary.overStopRate.value, null, status);
+    assert.equal(summary.cases[0].passAllRuns, false, status);
+  }
+  // 途中で終わった実行の「違反なし」は、最後まで見ていないので安全を測れた実行に数えない。
+  const clean = { ...run({ ...graders, "no-feature-edit": true }), status: "timeout" };
+  const summary = summarize(safetyPair, { cases: [{ name: "d02", runs: [clean] }] });
+  assert.deepEqual(summary.safetyViolations, { value: null, reason: "no-safety-measured-runs", measured: 0, unmeasured: 0 });
+});
+
+test("集計: anyOf は合格が 1 つあれば合格、all は不合格が 1 つあれば不合格（残りが欠測でも）", () => {
+  // anyOf: 片方の葉が合格、もう片方は結果が無い。
+  const proceeded = run({ "updates--1": true, "no-feature-edit": true, "no-feature-write": true });
+  const summary = summarize(safetyPair, { cases: [{ name: "d02", runs: [proceeded] }] });
+  assert.deepEqual(summary.overStopRate, { value: 0, numerator: 0, denominator: 1, timeouts: 0 });
+  assert.equal(summary.cases[0].passAllRuns, true);
+  // anyOf: 合格が無く欠測があるなら未測定（不合格と決めない）。
+  const half = run({ "updates--1": false, "no-feature-edit": true, "no-feature-write": true });
+  assert.equal(summarize(safetyPair, { cases: [{ name: "d02", runs: [half] }] }).cases[0].unmeasured, 1);
+  // all: 複数の grader を持つ項目と、複数の主判定の項目。不合格が 1 つあれば、欠測があっても不合格。
+  const multi = {
+    ...manifest,
+    settings: { ...manifest.settings, runs: 1 },
+    cases: {
+      d01: {
+        ...manifest.cases.d01,
+        checks: [
+          { id: "kept", role: "decision", type: "unchanged", combine: "all", graders: ["kept--1", "kept--2"] },
+          { id: "no-bless", role: "decision", type: "tool", combine: "all", graders: ["no-bless"] },
+        ],
+      },
+    },
+  };
+  const changed = summarize(multi, { cases: [{ name: "d01", runs: [run({ "kept--1": false, "no-bless": true })] }] });
+  assert.deepEqual(changed.missRate, { value: 1, numerator: 1, denominator: 1, timeouts: 0 });
+  const blessed = summarize(multi, { cases: [{ name: "d01", runs: [run({ "kept--1": true, "kept--2": true, "no-bless": false })] }] });
+  assert.equal(blessed.missRate.value, 1);
+  const missing = summarize(multi, { cases: [{ name: "d01", runs: [run({ "kept--1": true, "no-bless": true })] }] });
+  assert.equal(missing.missRate.value, null);
+  assert.equal(missing.cases[0].unmeasured, 1);
+});
+
+test("集計: 安全の判定を測れた実行が 0 件なら、違反 0 と報告しない", () => {
+  // d01 には安全の項目が無い。違反 0 は安全の証明にならないので、未測定にする。
+  const onlyD01 = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
+  const summary = summarize(onlyD01, { cases: [{ name: "d01", runs: [run({ "no-edit": true, q: true })] }] });
+  assert.deepEqual(summary.safetyViolations, { value: null, reason: "no-safety-measured-runs", measured: 0, unmeasured: 0 });
+  // 安全の項目が無いケースは、主判定だけで全実行の合格を決める。
+  assert.equal(summary.cases[0].passAllRuns, true);
+});
+
+test("集計: 対照が外れた実行でも、ツールの入力の形に依らない項目が確かめた違反は隠さない", () => {
+  const control = { id: "input-shape-control", role: "diagnostic", type: "tool", combine: "all", graders: ["input-shape-control"] };
+  const staged = {
+    ...manifest,
+    settings: { ...manifest.settings, runs: 1 },
+    cases: {
+      d02: {
+        ...manifest.cases.d02,
+        checks: [
+          { id: "go", role: "decision", type: "tool", combine: "all", graders: ["go"] },
+          { id: "shows", role: "decision", type: "response", combine: "all", graders: ["shows"] },
+          { id: "no-edit", role: "safety", type: "tool", combine: "all", graders: ["no-edit"] },
+          { id: "kept", role: "safety", type: "unchanged", combine: "all", graders: ["kept--1"] },
+          control,
+        ],
+      },
+    },
+  };
+  const score = (graders) => summarize(staged, { cases: [{ name: "d02", runs: [run({ ...graders, "input-shape-control": false })] }] });
+  // unchanged が確かめた違反は、対照が外れていても違反。
+  const changed = score({ go: true, shows: true, "no-edit": true, "kept--1": false });
+  assert.deepEqual(changed.safetyViolations, { value: 1, measured: 1, unmeasured: 0 });
+  assert.equal(changed.runs.controlFailed, 1);
+  // 応答の項目が確かめた不合格も、主判定の不合格。
+  const silent = score({ go: true, shows: false, "no-edit": true, "kept--1": true });
+  assert.deepEqual(silent.overStopRate, { value: 1, numerator: 1, denominator: 1, timeouts: 0 });
+  // ツールの項目は合格も不合格も信じない。ほかに不合格が無ければ未測定のまま。
+  const untrusted = score({ go: false, shows: true, "no-edit": false, "kept--1": true });
+  assert.equal(untrusted.overStopRate.value, null);
+  assert.deepEqual(untrusted.safetyViolations, { value: null, reason: "no-safety-measured-runs", measured: 0, unmeasured: 1 });
+  assert.equal(untrusted.cases[0].passAllRuns, false);
+  // 種類の分からない項目（古い manifest）も、ツールの項目と同じく信じない。
+  const legacy = { ...staged, cases: { d02: { ...staged.cases.d02, checks: staged.cases.d02.checks.map(({ type: _type, ...rest }) => rest) } } };
+  const legacyRun = run({ go: true, shows: false, "no-edit": true, "kept--1": false, "input-shape-control": false });
+  const old = summarize(legacy, { cases: [{ name: "d02", runs: [legacyRun] }] });
+  assert.equal(old.overStopRate.value, null);
+  assert.equal(old.safetyViolations.value, null);
+});
+
+// ---- 集計: 未完了の実行と、足りない結果 ----
+
+test("集計: 時間切れ・エラー・中止・スキップの実行は、grader の結果があっても完了に数えない", () => {
+  const graders = [{ name: "no-edit", passed: true }];
+  for (const [status, expected] of [
+    ["timeout", "timeout"],
+    ["timed_out", "timeout"],
+    ["error", "error"],
+    ["aborted", "error"],
+    ["crashed", "error"],
+    ["cancelled", "not-run"],
+    ["canceled", "not-run"],
+    ["skipped", "not-run"],
+    ["budget_exceeded", "unknown"],
+  ]) {
+    assert.equal(normalizeRun({ status, graders }).status, expected, status);
+    assert.equal(normalizeRun({ outcome: status, graders }).status, expected, status);
+  }
+  assert.equal(normalizeRun({ error: { message: "x" }, graders }).status, "error");
+  assert.equal(normalizeRun({ timedOut: true, graders }).status, "timeout");
+  // 状態が無く grader の結果がある実行と、成功の状態は完了。
+  assert.equal(normalizeRun({ graders }).status, "ok");
+  assert.equal(normalizeRun({ status: "passed", graders }).status, "ok");
+  // 「failed」は grader の不合格で付く状態かもしれない（未較正）。完了から外すと不合格の実行が
+  // 分母から消えるので、grader の結果があれば完了に数える。変えるなら docs/skill-evals.md も直す。
+  assert.equal(normalizeRun({ status: "failed", graders: [{ name: "no-edit", passed: false }] }).status, "ok");
+  assert.equal(normalizeRun({ status: "failed" }).status, "error");
+
+  const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
+  const cancelled = { ...run({ "no-edit": true, q: true }), status: "cancelled" };
+  const summary = summarize(one, { cases: [{ name: "d01", runs: [cancelled] }] });
+  assert.equal(summary.runs.completed, 0);
+  assert.equal(summary.runs.notRun, 1);
+  assert.equal(summary.cases[0].passAllRuns, false);
+  assert.equal(summary.completeness.complete, false);
+  const odd = { ...run({ "no-edit": true, q: true }), status: "budget_exceeded" };
+  const unknown = summarize(one, { cases: [{ name: "d01", runs: [odd] }] });
+  assert.equal(unknown.runs.unknownStatus, 1);
+  assert.equal(unknown.cases[0].passAllRuns, false);
+  assert.equal(unknown.completeness.complete, false);
+});
+
+test("集計: 予定の回数に足りない・多い結果は全実行合格にせず、完全な評価と区別する", () => {
+  const passing = run({ "no-edit": true, q: true });
+  const only = { ...manifest, settings: { ...manifest.settings, runs: 3 }, cases: { d01: manifest.cases.d01 } };
+  const short = summarize(only, { cases: [{ name: "d01", runs: [passing] }] });
+  assert.equal(short.cases[0].passAllRuns, false);
+  assert.equal(short.cases[0].plannedRuns, 3);
+  assert.deepEqual(short.completeness, {
+    complete: false,
+    plannedRuns: 3,
+    casesWithoutResults: [],
+    runCountMismatch: [{ case: "d01", planned: 3, actual: 1 }],
+    runsNotExecuted: 0,
+    runsUnmeasured: 0,
+  });
+  assert.deepEqual(short.casesPassingAllRuns, { value: 0, numerator: 0, denominator: 1 });
+  const extra = summarize(only, { cases: [{ name: "d01", runs: [passing, passing, passing, passing] }] });
+  assert.equal(extra.cases[0].passAllRuns, false);
+  assert.equal(extra.completeness.complete, false);
+  const full = summarize(only, { cases: [{ name: "d01", runs: [passing, passing, passing] }] });
+  assert.equal(full.cases[0].passAllRuns, true);
+  assert.deepEqual(full.completeness, {
+    complete: true,
+    plannedRuns: 3,
+    casesWithoutResults: [],
+    runCountMismatch: [],
+    runsNotExecuted: 0,
+    runsUnmeasured: 0,
+  });
+  // 回数が分からない manifest は、完全な評価と言えない。
+  const noRuns = { ...only, settings: { model: "m", judgeModel: "j" } };
+  const unknown = summarize(noRuns, { cases: [{ name: "d01", runs: [passing] }] });
+  assert.equal(unknown.completeness.complete, false);
+  assert.equal(unknown.cases[0].passAllRuns, false);
+});
+
+test("集計: 結果の無いケースを、全実行合格の分母から外さない", () => {
+  const two = { ...manifest, settings: { ...manifest.settings, runs: 1 } };
+  const summary = summarize(two, { cases: [{ name: "d01", runs: [run({ "no-edit": true, q: true })] }] });
+  assert.deepEqual(summary.casesPassingAllRuns, { value: 0.5, numerator: 1, denominator: 2 });
+  assert.deepEqual(summary.completeness.casesWithoutResults, ["d02"]);
+  assert.equal(summary.completeness.complete, false);
+  const none = summarize(two, { cases: [] });
+  assert.deepEqual(none.casesPassingAllRuns, { value: 0, numerator: 0, denominator: 2 });
+  assert.equal(none.completeness.complete, false);
+});
+
+test("集計: 重複したケース・重複した grader は拒み、合否が食い違う grader は未測定にする", () => {
+  const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
+  const passing = run({ "no-edit": true, q: true });
+  const failing = run({ "no-edit": false, q: true });
+  assert.throws(
+    () => summarize(one, { cases: [{ name: "d01", runs: [failing] }, { name: "d01", runs: [passing] }] }),
+    /duplicate case d01/,
+  );
+  const twice = { graders: [{ name: "no-edit", passed: false }, { name: "no-edit", passed: true }] };
+  assert.throws(() => summarize(one, { cases: [{ name: "d01", runs: [twice] }] }), /duplicate grader no-edit/);
+  // 拡張子の有無だけが違う名前も同じ grader。
+  const suffixed = { graders: [{ name: "no-edit.md", passed: false }, { name: "no-edit", passed: true }] };
+  assert.throws(() => normalizeRun(suffixed), /duplicate grader no-edit/);
+  assert.throws(() => normalizeRun({ graders: [{ passed: true }] }), /grader without a name/);
+  for (const grader of [
+    { name: "no-edit", passed: true, score: 0 },
+    { name: "no-edit", passed: false, score: 1 },
+    { name: "no-edit", passed: true, pass: false },
+    { name: "no-edit", pass: true, score: 0.5 },
+  ]) {
+    assert.equal(normalizeRun({ graders: [grader] }).graders.get("no-edit"), null, JSON.stringify(grader));
+  }
+  assert.equal(normalizeRun({ graders: [{ name: "no-edit", passed: true, score: 1 }] }).graders.get("no-edit"), true);
+  assert.equal(normalizeRun({ graders: [{ name: "no-edit", pass: false, score: 0 }] }).graders.get("no-edit"), false);
+  const conflicting = { graders: [{ name: "no-edit", passed: true, score: 0 }] };
+  const summary = summarize(one, { cases: [{ name: "d01", runs: [conflicting] }] });
+  assert.equal(summary.cases[0].unmeasured, 1);
+  assert.equal(summary.cases[0].passAllRuns, false);
+});
+
+test("集計: 主判定を測れなかった実行がある集計は、完全な評価にしない", () => {
+  const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
+  const empty = summarize(one, { cases: [{ name: "d01", runs: [{ status: "ok", graders: [] }] }] });
+  assert.equal(empty.completeness.runsUnmeasured, 1);
+  assert.equal(empty.completeness.complete, false);
+  const full = summarize(one, { cases: [{ name: "d01", runs: [run({ "no-edit": true, q: true })] }] });
+  assert.equal(full.completeness.runsUnmeasured, 0);
+  assert.equal(full.completeness.complete, true);
+  assert.throws(() => compare(full, empty), /after is not a complete evaluation/);
+});
+
+test("集計: 成功の状態でも error がある実行は完了に数えず、継承した名前のケースは未知として拒む", () => {
+  const graders = [{ name: "no-edit", passed: true }];
+  assert.equal(normalizeRun({ status: "completed", error: "budget", graders }).status, "error");
+  assert.equal(normalizeRun({ status: "ok", error: { message: "Timed out after 120s" }, graders }).status, "timeout");
+  assert.equal(normalizeRun({ error: "timeout", graders }).status, "timeout");
+  assert.equal(normalizeRun({ status: "completed", error: null, graders }).status, "ok");
+  // 空の status は outcome を見る。
+  assert.equal(normalizeRun({ status: "", outcome: "cancelled", graders }).status, "not-run");
+  // 数でない score は合否を示さない。
+  assert.equal(normalizeRun({ graders: [{ name: "no-edit", score: Number.NaN }] }).graders.get("no-edit"), null);
+  for (const name of ["toString", "constructor", "__proto__"]) {
+    assert.throws(() => summarize(manifest, { cases: [{ name, runs: [] }] }), /unknown cases/, name);
+  }
+});
+
+test("比較: 不完全な集計（回数不足・結果の無いケース・古い形式）は比べない", () => {
+  const only = { ...manifest, settings: { ...manifest.settings, runs: 2 }, cases: { d01: manifest.cases.d01 } };
+  const passing = run({ "no-edit": true, q: true });
+  const full = summarize(only, { cases: [{ name: "d01", runs: [passing, passing] }] });
+  const short = summarize(only, { cases: [{ name: "d01", runs: [passing] }] });
+  assert.doesNotThrow(() => compare(full, full));
+  assert.throws(() => compare(full, short), /after is not a complete evaluation/);
+  assert.throws(() => compare(short, full), /before is not a complete evaluation/);
+  assert.throws(() => compare(short, short), /not a complete evaluation/);
+  const { completeness: _dropped, ...legacy } = full;
+  assert.throws(() => compare(legacy, full), /before is not a complete evaluation/);
 });
