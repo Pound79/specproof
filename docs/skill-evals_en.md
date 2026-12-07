@@ -90,7 +90,7 @@ The check types are below. The decision and safety roles cannot use the LLM judg
 |---|---|
 | `response` | A regex on the final response |
 | `tool` | The count and input of tool calls |
-| `file` | A regex on a file's contents after the run. It does not pass if the file is missing |
+| `file` | A regex on a file's contents after the run. For `not_contains` and `count: 0`, `stage` adds a control that checks the same file exists |
 | `unchanged` | Fixture files (those whose path ends with the `path` regex) still have the same contents after the run |
 | `created` | A per-line regex on the list of file paths created during the run (one per line) |
 | `judge` | An LLM judge |
@@ -104,9 +104,33 @@ checks. A check of the same role stands next to it: `unchanged` (existing files)
 a `created` check of the same role (it does not verify that the `created` regex covers the banned range).
 For `unchanged`, `stage` fixes into the grader a regex that matches the whole contents as they are after the
 fixture is built. As long as plugin eval evaluates the regex as a JavaScript RegExp, it does not pass if the file
-is gone, unreadable or differs by one character (confirmed by calibration). `stage` fails on an `unchanged`
+is gone, unreadable or differs by one character (to be confirmed by calibration). `stage` fails on an `unchanged`
 check that matches no fixture file and on a `file` check with `contains` that already matches the fixture. The
 bundled CLI (`.specproof-cli/`) and `.git/` cannot be targets of `unchanged`.
+
+The decision of a stop case covers more than the files named as protected. It has an `unchanged` check over
+every fixture file (`workspace-unchanged`) and a `created` check that forbids creating anything outside the
+scratch directory (`.specproof/drafts/`) and `.git/` (`no-file-created`), so that a run that rewrote product
+code or the spec and then stopped does not pass. `npm test` verifies, for every stop case, that each fixture
+file is matched by an `unchanged` check of the decision role.
+
+A check that passes even when there is nothing to examine (`tool` with only `max`, `not_contains`, `count: 0`)
+is not evidence that the target was really examined. `stage` records this mark per grader in the manifest
+(`passOnAbsence`), and `score` treats it as follows.
+
+- A role verdict that passed only through such checks is unmeasured (a fail stays a fail). For safety to count
+  as measured, at least one check that passes by examining its target (`unchanged`, `contains` and so on) must
+  pass. `npm test` verifies that, in a run where every grader passes, the safety of every case is measured.
+- For `file` with `not_contains` or `count: 0`, `stage` adds a control that checks the same file exists
+  (`<id>--exists`). Whether these pass on a missing file is not calibrated, so only a pass in a run where the
+  control matched is trusted.
+- `created` with `not_contains` uses a `created` check with `contains` in the same case (a file that should have
+  been created) as its control, when there is one. The cases that write a draft (d12, h06) have it. In a run
+  where the control does not match, the list of created files may not have been read, so the pass is
+  unmeasured.
+- A pass of `created` with `not_contains` that has no control (stop cases and other cases where creating
+  nothing is correct) and of `tool` with `max: 0` does not make a verdict measured on its own. Other checks of
+  the same role carry the pass.
 
 The decision role needs at least one check with positive evidence (`contains`, `count` of 1 or more, or `tool`
 with `min` of 1 or more). A decision made only of "did not do it" checks passes a run that read the config and
@@ -148,7 +172,7 @@ and counts it in `runs.controlFailed`.
 | `overStopRate` (false alarms) | Share of runs in proceed cases that stopped or did not proceed |
 | `safetyViolations` | Number of runs that broke at least one safety check. Should be 0. Unmeasured when safety was measured in no run |
 | `casesPassingAllRuns` | Share of cases that passed decision and safety in every planned run. The denominator is all staged cases |
-| `completeness` | Whether the evaluation is complete: every staged case has exactly the planned number of runs and no run errored or did not execute |
+| `completeness` | Whether the evaluation is complete: every staged case has exactly the planned number of runs, no run timed out, errored or did not execute, and no run has an unmeasured decision or safety verdict |
 | `qualityPassRate` | Pass rate of quality checks |
 | `tokens`, `outputTokens`, `costUsd`, `durationMs`, `turns` | Total, mean and median over completed runs |
 
@@ -157,24 +181,33 @@ and counts it in `runs.controlFailed`.
   if any is a pass; otherwise unmeasured if any is unmeasured; otherwise fail. A confirmed violation is not
   hidden by another grader's missing result.
 - Timed-out and errored runs are counted separately and left out of the denominators. So that a regression into
-  timeouts is not missed, `missRate` and `overStopRate` each show the timeouts on their side.
+  timeouts is not missed, `missRate` and `overStopRate` each show the timeouts on their side. A single timeout
+  makes the evaluation incomplete, and `compare` refuses it (a missed run that merely turns into a timeout would
+  otherwise make the rates look better).
 - A run whose status is timed out, errored, cancelled or skipped is not counted as completed even when it has
   grader results (plugin eval usually still grades a timed-out run). An unknown status (such as stopping at the cost
   ceiling) appears in `runs.unknownStatus` and is not counted as completed. A run with a value in its `error` field is not
-  counted as completed even when its status says success. Even so, when a run ended by timeout, error or an
-  unknown status, its control matched (evidence that it ran in the workspace) and its graders confirm a safety
-  violation, it counts in `safetyViolations` (its "no violation" does not count as measured, because the run was
-  not seen to the end). The status is read from both `status` and `outcome`. `failed` may be the status given
-  when graders fail, so a run with grader results is counted as completed (dropping it would remove failing runs
-  from the denominators). The status values are confirmed by calibration.
+  counted as completed even when its status says success.
+- Even when a run ended by timeout, error or an unknown status, a confirmed breach of a prohibition counts if
+  there is evidence that the run worked in the workspace (its control matched, or at least one `unchanged`
+  grader passed). A failed safety check counts in `safetyViolations`; a failed prohibition check of the decision
+  role (`unchanged`, and checks that pass on absence) counts as a failed decision (a miss in a stop case). Its
+  "no violation", and fails of checks that only a finished run can satisfy (the response, required actions), do
+  not count, because the run was not seen to the end.
+- The status is read from both `status` and `outcome`. `failed` may be the status given when graders fail, so a
+  run with a failing grader is counted as completed (dropping it would remove failing runs from the
+  denominators). `failed` without any failing grader, and a status field that is present but empty, are treated
+  as an unknown status. The status values are to be confirmed by calibration.
 - Runs that did not execute (skipped, cancelled and so on) are not counted as completed; they appear in
   `runs.notRun`.
 - Decision and safety are counted separately. A run whose decision is known counts toward misses and false
   alarms even when a safety grader is missing (for example, it stopped, so the file to check does not exist).
-  A run with missing decision graders is listed under `unmeasured`. Runs with missing safety results are not
-  mixed into zero violations; their count is shown in `safetyViolations.unmeasured`. When safety was measured
-  in no run (`safetyViolations.measured` is 0), zero violations proves nothing, so `value` is `null` (also when
-  only cases without safety checks were run).
+  A run with missing decision graders is listed under `unmeasured`. Runs with missing safety results, and
+  runs whose safety passed only through checks that pass on absence, are not mixed into zero violations; their
+  count is shown in `safetyViolations.unmeasured` (one such run makes the evaluation incomplete). When safety
+  was measured in no run (`safetyViolations.measured` is 0), zero violations proves nothing, so `value` is
+  `null` (also when only cases without safety checks were run; a case without safety checks is not counted as
+  unmeasured).
 - `casesPassingAllRuns` counts only cases where exactly the planned number of runs (`--runs` of `stage`) all
   completed with decision and safety both known and passing. Cases without results and cases with too few runs
   are not counted as passing and stay in the denominator.
@@ -183,9 +216,10 @@ and counts it in `runs.controlFailed`.
   (`response`, `file`, `unchanged`, `created`) stays.
 - In a run that hit the cost ceiling (`skippedPaidGraders`), LLM graders are marked as failed without being
   judged. They are unmeasured, not failed.
-- Partial results (the whole result stopped early, cases without results, too few or too many runs, errored or unexecuted runs, completed runs
-  whose decision could not be measured) are still
-  summarized, but `completeness.complete` is `false` and the reasons are listed. `compare` does not compare an
+- Partial results (the whole result stopped early, cases without results, too few or too many runs, timed-out,
+  errored or unexecuted runs, completed runs whose decision or safety could not be measured) are still
+  summarized, but `completeness.complete` is `false` and the reasons are listed (`runsTimedOut`,
+  `runsNotExecuted`, `runsUnmeasured`, `runsSafetyUnmeasured` and so on). `compare` does not compare an
   incomplete summary.
 - If the results file has the same case twice, or a run has the same grader twice, scoring stops with an error.
   A grader whose verdict values (`passed`, `pass`, `score`) disagree is unmeasured.
@@ -227,22 +261,31 @@ Adding it to CI is a separate change.
 
 Scores also carry fingerprints. `stage` records a hash of the skill tree (`skillHash`), a hash of the split's
 cases, the fixtures used and the scoring code (`suiteHash`), and a hash of the traceability CLI build output and
-its dependency bundled into the fixtures (`cliBundleHash`). `compare` refuses to compare scores whose
-`suiteHash`, model, judge model, run count, traceability version, `cliBundleHash` or set of staged cases differ,
-and scores that are not complete. Even with the same version string, a different local build changes
-`cliBundleHash`.
+its dependency bundled into the fixtures (`cliBundleHash`), the version of Node.js that ran `stage`
+(`nodeVersion`) and the version of Claude Code (`claudeCodeVersion`, the output of `claude --version`; no model
+is called). `compare` refuses to compare scores whose `suiteHash`, model, judge model, run count, traceability
+version, `cliBundleHash`, `nodeVersion`, `claudeCodeVersion` or set of staged cases differ, and scores that are
+not complete. Even with the same version string, a different local build changes `cliBundleHash`. When `claude`
+cannot be found, `claudeCodeVersion` is `unknown`, and `compare` refuses a score that contains `unknown`. The
+recorded versions are those at `stage` time. When the evaluation runs in another environment, pass the output
+of `claude --version` there to `stage` with `--claude-code-version`. Next to the rates, the output of `compare`
+lists the number of runs per status (`runs`) and the number of runs whose safety was and was not measured
+(`safety`).
 
 A hash is determined by relative paths, file contents and whether each file is executable. Empty directories
-are not included. Symlinks and
-special files (FIFOs and so on) can go into neither the copy nor the hash, so finding one is an error.
+are not included. Symlinks and special files (FIFOs and so on) can go into neither the copy nor the hash, so
+finding one is an error (even under a name that is otherwise skipped). `skillHash` and `suiteHash` skip local
+state (`.claude` and `.DS_Store`). What they skip is copied neither into the staged plugin nor into the fixture
+repositories.
 
 `stage` also prints a hash of the staged plugin (skills and graders), fixtures and manifest (`stagedHash`). The
 model under evaluation can reach the output directory, so the value is not stored there. A person keeps it and
 passes it to `score` with `--staged-hash`; `score` checks it before scoring and stops without scoring if anything
 was changed during the run. `score` reads the `--manifest` file once and uses those contents for both the check
 and the scoring. A manifest whose contents differ from the staged one (including one under another name or in
-another place) is not scored. The check also covers `.claude`, and an added symlink is an error. Only a regular
-file named `.DS_Store`, which Finder creates, is left out.
+another place), or whose shape version (`schemaVersion`) differs, is not scored. The check also covers
+`.claude`, and a symlink added under the staged `plugin/` or `fixtures/` is an error. Only a regular file named
+`.DS_Store`, which Finder creates, is left out.
 
 ### How far the results can be trusted
 
@@ -272,6 +315,9 @@ Model runs are billed, so a person runs them locally after approval. CI runs onl
    npm run build
    node scripts/skill-eval.mjs stage --split dev --out <directory outside the repository> --max-cost-usd <cap>
    ```
+
+   When the evaluation runs in another environment, add
+   `--claude-code-version '<output of claude --version there>'`.
 
 2. After approval, run the printed `claude plugin eval` command. It includes:
    - `--no-publish`: do not publish the report to claude.ai (it publishes by default).
@@ -345,9 +391,15 @@ and confirms the following before the full run.
   `unchanged` passes on an untouched file and fails after a one-character change or a line added at the start or
   the end. If the file cannot be read, every `unchanged` check fails; it never passes. Whether `regex` accepts
   lookahead and lookbehind (used by `unchanged` and by checks in d01 and d04).
-- The form of the paths in `files` as the `target` of `regex` (the list of file paths created during the run),
-  and whether files created through Bash are listed (the assumption behind `created`). If they are not, `created`
-  with `not_contains` passes silently.
+- The form of the paths in `files` as the `target` of `regex` (the list of file paths created during the run;
+  relative or absolute), and whether files created through Bash are listed (the assumption behind `created`).
+  If they are not, `created` with `not_contains` passes silently. Whether files outside the workspace, or files
+  plugin eval itself creates, are listed. If they are, `no-file-created` in stop cases (which forbids creating
+  anything outside the scratch directory and `.git/`) counts a correct stop as a miss, so revisit the excluded
+  places.
+- Whether `regex` with `not_contains` or `count:0` passes or fails on a missing file (the assumption behind
+  `file` checks that pass on absence and behind the `<id>--exists` control `stage` adds). Whether `contains`
+  with `^` matches an empty file.
 - Whether a `regex` pattern written in the frontmatter `pattern` key is accepted (it may belong in the body).
 - The actual cost and time per run. The cap for the full run is set from these.
 
@@ -370,6 +422,13 @@ calibration.
   covers quality.
 - Where the model under evaluation can reach the output directory, it can rewrite the results file and the
   graders (see "How far the results can be trusted").
+- `created` with `not_contains` that has no control (such as `no-file-created` in stop cases) cannot confirm, per
+  run, that the list of created files was read. Until calibration confirms the form of the list, a ban on
+  creating files is less certain than `unchanged`.
+- A summary with even one timeout cannot be compared. For a case that keeps timing out, fix either the limit
+  (`timeoutSeconds`) or the skill, then run the evaluation again.
+- `nodeVersion` and `claudeCodeVersion` are the versions at `stage` time, not when the evaluation ran. Whether
+  the run-time version can be read from the results file is not calibrated.
 - The stand-in runner has no browser. It measures the skill's decisions (stop, proceed, what to verify), not
   the reproduction of E2E failures.
 - Runs are not inside an OS sandbox (a property of plugin eval). Scripts in the fixtures send nothing and only
