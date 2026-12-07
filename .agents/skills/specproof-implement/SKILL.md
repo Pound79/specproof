@@ -370,14 +370,14 @@ feature のうち**シナリオ**（`機能:`・`シナリオ:` などのキー�
 - step framework pattern: `{{config:conventions.stepFrameworkPattern}}`（`{{config:layout.stepsDir}}` 内の step ファイルは
   `*{{config:layout.stepFileSuffix}}` の命名規約に従う）。
 
-## フロー上の位置（`{{config:layout.e2eReadme}}` の「Choosing a workflow」/「変更起点別フロー」）
+## フロー上の位置（`{{config:layout.e2eReadme}}` の「Choosing a workflow」/「変更起点別フロー」/「シナリオと根拠を追加する」）
 
 - **① spec-first**: `/specproof-new-feature` or `/specproof-sync` で feature+stub → **`/specproof-implement`** で緑化 → bless
 - **② feature-first**: 人が feature 編集 → **`/specproof-implement`** で緑化 → bless
 
 `specproof-sync`（drift → feature。期待値は spec から導出し、impl を生成元にしない）とは**反対方向**。混同しないこと。詳細は
 `{{config:layout.e2eReadme}}` の節（Playwright は「Choosing a workflow」「Following later implementation changes」、
-Flutter は「変更起点別フロー」「bootstrap は一度きり・実装変更後の追従経路」）。
+Flutter は「変更起点別フロー」「bootstrap は一度きり・実装変更後の追従経路」、KMP は「シナリオと根拠を追加する」）。
 
 ## 設定解決の境界
 
