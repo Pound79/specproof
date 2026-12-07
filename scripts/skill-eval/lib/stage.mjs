@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { CONTROL_ID, DEFAULT_TOOLS, expandCommand, isPositiveEvidence, passesOnAbsence } from "./cases.mjs";
-import { copyTree, listFiles, treeHash } from "./files.mjs";
+import { copyTree, listFiles, skipLocalState, treeHash } from "./files.mjs";
 import { buildFixtureRepo, cliBundleHash } from "./fixture.mjs";
 
 export const DEFAULTS = {
@@ -19,7 +19,6 @@ export const DEFAULTS = {
 export const TARGET_DIRS = ["plugins/specproof/skills", "plugins/specproof/.claude-plugin"];
 // 読み取りだけのツールは許可の確認が要らないので、--allow-tools には書き込みと実行のツールだけを渡す。
 const READ_ONLY_TOOLS = new Set(["Read", "Glob", "Grep", "Skill"]);
-const skipLocalState = (name) => name === ".claude" || name === ".DS_Store";
 // 配置したものの照合では .claude を飛ばさない。土台の .claude は scaffold で作業場所に写り、plugin の
 // .claude も読まれうるので、実行のあいだに足された設定を見逃さない。
 // 飛ばすのは Finder が作る通常のファイルの .DS_Store だけ（同じ名前のディレクトリは中身ごと照合する）。

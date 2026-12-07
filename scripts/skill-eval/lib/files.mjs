@@ -4,22 +4,28 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { dirname, join, relative, sep } from "node:path";
 
 /**
- * dir の下のファイルを、dir からの相対パス（/ 区切り）で並べる。skip(name, dirent) に当たるものは辿らない。
- * symlink と特殊なファイル（FIFO・ソケット・デバイス）は黙って飛ばさず、エラーにする。飛ばすと、
- * 複製に写らず hash にも入らないまま、読む側（plugin eval・scaffold）にだけ見えるものが残る。
+ * 評価が見ない手元の状態: Claude Code の .claude と、Finder の .DS_Store。指紋（skillHash・suiteHash）と
+ * 複製（plugin・土台のリポジトリ）の両方で同じものを飛ばす。片方だけが飛ばすと、指紋が同じまま、
+ * 配置した入力が変わる。
+ */
+export const skipLocalState = (name) => name === ".claude" || name === ".DS_Store";
+
+/**
+ * dir の下のファイルを、dir からの相対パス（/ 区切り）で並べる。skip(name, dirent) に当たる通常のファイルと
+ * ディレクトリは辿らない。
+ * symlink と特殊なファイル（FIFO・ソケット・デバイス）は、skip に当たる名前でも黙って飛ばさず、エラーにする。
+ * 飛ばすと、複製に写らず hash にも入らないまま、読む側（plugin eval・scaffold）にだけ見えるものが残る。
  */
 export function listFiles(dir, skip = () => false) {
   const walk = (current) =>
-    readdirSync(current, { withFileTypes: true })
-      .filter((entry) => !skip(entry.name, entry))
-      .flatMap((entry) => {
-        const path = join(current, entry.name);
-        const name = relative(dir, path).split(sep).join("/");
-        if (entry.isSymbolicLink()) throw new Error(`skill-eval: unsupported entry (symbolic link): ${name}`);
-        if (entry.isDirectory()) return walk(path);
-        if (!entry.isFile()) throw new Error(`skill-eval: unsupported entry (special file): ${name}`);
-        return [name];
-      });
+    readdirSync(current, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(current, entry.name);
+      const name = relative(dir, path).split(sep).join("/");
+      if (entry.isSymbolicLink()) throw new Error(`skill-eval: unsupported entry (symbolic link): ${name}`);
+      if (!entry.isDirectory() && !entry.isFile()) throw new Error(`skill-eval: unsupported entry (special file): ${name}`);
+      if (skip(entry.name, entry)) return [];
+      return entry.isDirectory() ? walk(path) : [name];
+    });
   return existsSync(dir) ? walk(dir).sort() : [];
 }
 

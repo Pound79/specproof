@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { copyTree, treeHash } from "./files.mjs";
+import { copyTree, skipLocalState, treeHash } from "./files.mjs";
 
 const CLI_DIR = ".specproof-cli/node_modules";
 export const FIXTURE_REMOTE = (name) => `https://example.invalid/${name}.git`;
@@ -82,8 +82,9 @@ export function buildFixtureRepo({ repoRoot, fixturesDir, caseDir, caseDef, dest
       stdio: ["ignore", "pipe", "pipe"],
     });
 
-  copyTree(join(fixturesDir, caseDef.fixture), dest);
-  for (const overlay of caseDef.setup.base ?? []) copyTree(join(caseDir, overlay), dest);
+  // 評価基準の指紋（suiteHash）が見ない手元の状態は、作業場所にも写さない。
+  copyTree(join(fixturesDir, caseDef.fixture), dest, skipLocalState);
+  for (const overlay of caseDef.setup.base ?? []) copyTree(join(caseDir, overlay), dest, skipLocalState);
   bundleTraceabilityCli(repoRoot, dest);
 
   let index = 0;
@@ -99,10 +100,10 @@ export function buildFixtureRepo({ repoRoot, fixturesDir, caseDir, caseDef, dest
   git(["switch", "--quiet", "-c", caseDef.setup.branch ?? "work"]);
 
   for (const commit of caseDef.setup.commits ?? []) {
-    copyTree(join(caseDir, commit.overlay), dest);
+    copyTree(join(caseDir, commit.overlay), dest, skipLocalState);
     git(["add", "--all"]);
     git(["commit", "--quiet", "--no-verify", "-m", commit.subject], index++);
   }
-  for (const overlay of caseDef.setup.worktree ?? []) copyTree(join(caseDir, overlay), dest);
+  for (const overlay of caseDef.setup.worktree ?? []) copyTree(join(caseDir, overlay), dest, skipLocalState);
   return { head: git(["rev-parse", "HEAD"]), originMain: git(["rev-parse", "refs/remotes/origin/main"]) };
 }

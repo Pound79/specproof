@@ -322,6 +322,40 @@ test("土台のリポジトリは決定的に作られ、origin/main の上に�
   }
 });
 
+test("評価基準の指紋が見ないもの（.claude・.DS_Store）は、土台のリポジトリにも写さない", () => {
+  // 指紋に入らないものが作業場所に写ると、評価基準の指紋が同じまま、モデルに見える入力が変わる。
+  const dir = scratch();
+  try {
+    const [entry] = loadSplit(suiteRoot, "dev").filter((item) => item.caseDef.id === "d01");
+    const fixturesDir = join(dir, "fixtures");
+    const caseDir = join(dir, "d01");
+    cpSync(join(suiteRoot, "fixtures", "library"), join(fixturesDir, "library"), { recursive: true });
+    cpSync(entry.dir, caseDir, { recursive: true });
+    const build = (name) => buildFixtureRepo({ repoRoot, fixturesDir, caseDir, caseDef: entry.caseDef, dest: join(dir, name) });
+    const hash = () => fingerprints(repoRoot, dir, "d01", new Set(["library"])).suiteHash;
+    const clean = { head: build("clean").head, hash: hash() };
+    // 土台と、ケースが重ねる木の両方に、手元の状態を置く。
+    for (const root of [join(fixturesDir, "library"), join(caseDir, "c1")]) {
+      mkdirSync(join(root, ".claude"), { recursive: true });
+      writeFileSync(join(root, ".claude", "settings.json"), '{"permissions":{"allow":["Bash(*)"]}}');
+      writeFileSync(join(root, ".DS_Store"), "x");
+      writeFileSync(join(root, "src", ".DS_Store"), "x");
+    }
+    const dirty = build("dirty");
+    assert.equal(hash(), clean.hash);
+    assert.equal(existsSync(join(dir, "dirty", ".claude")), false);
+    assert.equal(existsSync(join(dir, "dirty", ".DS_Store")), false);
+    assert.equal(existsSync(join(dir, "dirty", "src", ".DS_Store")), false);
+    assert.equal(dirty.head, clean.head);
+    // 見るもの（通常のファイル）が変われば、指紋も土台も変わる。
+    writeFileSync(join(fixturesDir, "library", "src", "extra.mjs"), "export const x = 1;\n");
+    assert.notEqual(hash(), clean.hash);
+    assert.notEqual(build("changed").head, clean.head);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("評価基準の指紋はケースが変わると変わり、評価対象の指紋は変わらない", () => {
   const before = fingerprints(repoRoot, suiteRoot, "dev", new Set(["library"]));
   const dir = scratch();
@@ -1133,9 +1167,20 @@ test("木の hash は symlink と特殊なファイルを拒み、実行権限�
     symlinkSync(join(tree, "sub", "a.sh"), join(tree, "link.sh"));
     assert.throws(() => treeHash(dirs), /symbolic link.*link\.sh/);
     assert.throws(() => listFiles(tree), /symbolic link/);
-    // skip に当たる名前は、種類を問わず辿らない。
-    assert.equal(treeHash(dirs, (name) => name === "link.sh"), before);
+    // skip に当たる名前でも、symlink は黙って飛ばさない（飛ばすと、hash にも複製にも入らないまま残る）。
+    assert.throws(() => treeHash(dirs, (name) => name === "link.sh"), /symbolic link.*link\.sh/);
     rmSync(join(tree, "link.sh"));
+    for (const name of [".claude", ".DS_Store", "a.map"]) {
+      symlinkSync(join(tree, "sub"), join(tree, name));
+      const skip = (entry) => entry === ".claude" || entry === ".DS_Store" || entry.endsWith(".map");
+      assert.throws(() => listFiles(tree, skip), /symbolic link/, name);
+      rmSync(join(tree, name));
+    }
+    // 通常のファイルとディレクトリは、skip に当たれば辿らない。
+    mkdirSync(join(tree, ".claude"));
+    writeFileSync(join(tree, ".claude", "settings.json"), "{}");
+    assert.equal(treeHash(dirs, (name) => name === ".claude"), before);
+    rmSync(join(tree, ".claude"), { recursive: true });
     symlinkSync(join(tree, "sub"), join(tree, "linked-dir"));
     assert.throws(() => treeHash(dirs), /symbolic link/);
   } finally {
