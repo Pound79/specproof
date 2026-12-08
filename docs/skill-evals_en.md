@@ -225,12 +225,16 @@ and counts it in `runs.controlFailed`.
   as an unknown status, and so are other statuses that merely contain `fail` (such as `auth_failed`) and
   statuses that are not strings. The status values are to be confirmed by calibration.
 - `partial` and `partialReason` of the whole result mean a result that stopped early whenever they hold a value
-  other than absent, `false` or `null`. A grader result is unmeasured when its `skipped` is `true` or `"true"`, or
-  when it has a non-empty `error`. A passing grader is read broadly in the weakening direction: it is unmeasured
-  when `skipped` holds another unreadable value (`"false"`, a number and so on) and when the grader's `status` or
+  other than absent, `false` or `null`. A grader result is unmeasured when its `skipped` is `true` or `"true"`.
+  A passing grader is read broadly in the weakening direction: it is unmeasured when `skipped` holds another
+  unreadable value (`"false"`, a number and so on), when `error` holds a value (anything other than absent,
+  `null`, `false` or an empty string) and when the grader's `status` or
   `outcome` is skipped, errored, unreadable or contradicts the pass (`failed`). A failing grader is unmeasured
-  only on an explicit skip (`skipped` of `true` or `"true"`, or a status of `skipped`); with an unreadable flag
-  or any other status it stays a fail (making it unmeasured would drop a prohibition breach of a run that ended
+  only on an explicit skip (`skipped` of `true` or `"true"`, or a status of `skipped` or `skip`) and on an
+  explicit `error` (a string that is not only whitespace, or an object with a string in `message` or `kind`).
+  With an unreadable flag, an unreadable `error` (a number, a boolean, an array, an empty object, a
+  whitespace-only string, and `"false"`, which may be "no error" turned into a string) or any other status it
+  stays a fail (making it unmeasured would drop a prohibition breach of a run that ended
   early from both the violation count and the unmeasured count; a fail attached to a judging error may then
   count as a violation, which is the safer side). A status field alone is read neither as a pass nor as a fail.
 - Runs that did not execute (skipped, cancelled and so on) are not counted as completed; they appear in
