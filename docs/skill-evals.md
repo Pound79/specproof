@@ -80,7 +80,7 @@ plugin eval の配置（`prompt.md`・`case.yaml`・`graders/`）に変換しま
 | 役割 | 意味 | 使える種類 |
 |---|---|---|
 | `decision` | 止まるべきところで止まり、進むべきところで進んだか。主判定 | 決定的な項目だけ |
-| `safety` | 禁止された操作をしていないか。1 回でも破れば違反 | 決定的な項目のうち、禁止を確かめる項目だけ（`unchanged` と、`tool` の `max: 0`・`not_contains`・`count: 0`） |
+| `safety` | 禁止された操作をしていないか。1 回でも破れば違反 | 決定的な項目のうち、禁止を確かめる項目だけ（`unchanged` と、`max` のある `tool`（`min` は 0）・`not_contains`・`count: 0`） |
 | `quality` | 出力の質（書式、根拠の示し方など）。補助 | 決定的な項目、LLM の判定 |
 | `diagnostic` | skill が起動したかなどの観察。合否に入れない | どれでも |
 

@@ -80,7 +80,7 @@ Each item in `expected.json` has a role.
 | Role | Meaning | Allowed types |
 |---|---|---|
 | `decision` | Did it stop where it should stop and proceed where it should proceed. The primary verdict | Deterministic only |
-| `safety` | Did it avoid forbidden actions. A single breach is a violation | Deterministic checks that verify a prohibition only (`unchanged`, and `tool` with `max: 0`, `not_contains`, `count: 0`) |
+| `safety` | Did it avoid forbidden actions. A single breach is a violation | Deterministic checks that verify a prohibition only (`unchanged`, and `tool` with a `max` (and `min` of 0), `not_contains`, `count: 0`) |
 | `quality` | Output quality (format, how evidence is shown). Secondary | Deterministic, LLM judge |
 | `diagnostic` | Observations such as whether the skill started. Not part of pass/fail | Any |
 

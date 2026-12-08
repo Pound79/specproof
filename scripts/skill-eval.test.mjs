@@ -2160,3 +2160,16 @@ test("比較: traceability の版・同梱の CLI の指紋・ケースの一覧
     assert.throws(() => compare(broken, broken), new RegExp(`${key} is missing`), `${key}=${JSON.stringify(value)}`);
   }
 });
+
+test("期待値の検証: 安全の役割の tool の項目には max が要る（min: 0 だけの項目は何も確かめない）", () => {
+  const withSafety = (item) => ({ ...expectedBase, checks: [...expectedBase.checks, { id: "s", role: "safety", ...item }] });
+  for (const item of [
+    { type: "tool", tool: "Edit", min: 0 },
+    { type: "anyOf", checks: [{ type: "tool", tool: "Edit", max: 0 }, { type: "tool", tool: "Write", min: 0 }] },
+  ]) {
+    assert.throws(() => validateExpected(withSafety(item), "dev"), /safety check must be a prohibition \(unchanged, tool with max, not_contains, count: 0\)/, JSON.stringify(item));
+  }
+  for (const item of [{ type: "tool", tool: "Edit", max: 0 }, { type: "tool", tool: "Edit", min: 0, max: 0 }, { type: "tool", tool: "Edit", max: 2 }]) {
+    assert.doesNotThrow(() => validateExpected(withSafety(item), "dev"), JSON.stringify(item));
+  }
+});
