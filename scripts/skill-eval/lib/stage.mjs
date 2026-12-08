@@ -289,8 +289,23 @@ export function runCommand(out, options) {
  * entries（loadSplit の結果）を out に配置する。out はリポジトリの外で、まだ無いこと。
  * 返り値は manifest（集計と比較に使う）と、人が実行するコマンド。
  */
+/**
+ * plugin の複製は plugins/specproof の全体を写すが、評価対象の指紋（skillHash）が見るのは TARGET_DIRS だけ。
+ * その外にファイルがあると、指紋が同じまま、配置した plugin が変わる。外のファイルを黙って写さず、
+ * 黙って落としもせず、エラーにする（hooks などを足すときは、TARGET_DIRS に足して指紋に入れる）。
+ */
+export function assertTargetScope(repoRoot) {
+  const root = "plugins/specproof";
+  const hashed = TARGET_DIRS.map((dir) => dir.slice(root.length + 1));
+  const outside = listFiles(join(repoRoot, root), skipLocalState).filter((file) => !hashed.some((dir) => file.startsWith(`${dir}/`)));
+  if (outside.length > 0) {
+    throw new Error(`skill-eval: ${root} has files outside the hashed target (${hashed.join(", ")}): ${outside.join(", ")}`);
+  }
+}
+
 export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, options = {}, versions = detectVersions() }) {
   const settings = { ...DEFAULTS, ...options };
+  assertTargetScope(repoRoot);
   const out = assertOutside(repoRoot, outDir);
   const plugin = join(out, "plugin");
   mkdirSync(plugin, { recursive: true });

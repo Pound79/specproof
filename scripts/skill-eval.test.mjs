@@ -36,6 +36,7 @@ import {
   inputMatch,
   MANIFEST_SCHEMA,
   planChecks,
+  assertTargetScope,
   stage,
   stagedHash,
   toGraders,
@@ -1911,4 +1912,45 @@ test("期待値の検証: 安全の役割に置けるのは、禁止を確かめ
   // 今のケースの安全の項目は、全部この条件を満たす（loadSuite が検証する）。
   const suite = loadSuite(suiteRoot);
   assert.ok([...suite.dev, ...suite.holdout].some((entry) => entry.expected.checks.some((item) => item.role === "safety")));
+});
+
+test("stage は、評価対象の指紋が見ない場所にファイルがある plugin を配置しない", () => {
+  const dir = scratch();
+  try {
+    // 指紋（skillHash）が見るのは skills と .claude-plugin だけ。plugin の複製はその 2 つの外も写すので、
+    // 外にファイルがあると、指紋が同じまま、配置した plugin が変わる。
+    const fake = join(dir, "repo");
+    const plugin = join(fake, "plugins", "specproof");
+    mkdirSync(join(plugin, "skills", "s"), { recursive: true });
+    mkdirSync(join(plugin, ".claude-plugin"), { recursive: true });
+    writeFileSync(join(plugin, "skills", "s", "SKILL.md"), "x\n");
+    writeFileSync(join(plugin, ".claude-plugin", "plugin.json"), "{}\n");
+    assert.doesNotThrow(() => assertTargetScope(fake));
+    // 指紋も複製も飛ばす手元の状態（.claude・.DS_Store）は、あってもよい。
+    mkdirSync(join(plugin, ".claude"));
+    writeFileSync(join(plugin, ".claude", "settings.local.json"), "{}\n");
+    writeFileSync(join(plugin, ".DS_Store"), "x");
+    assert.doesNotThrow(() => assertTargetScope(fake));
+    assert.doesNotThrow(() => assertTargetScope(repoRoot));
+
+    mkdirSync(join(plugin, "hooks"));
+    writeFileSync(join(plugin, "hooks", "hooks.json"), "{}\n");
+    assert.throws(() => assertTargetScope(fake), /outside the hashed target \(skills, \.claude-plugin\): hooks\/hooks\.json/);
+    // stage は、何も書く前に拒む。
+    const out = join(dir, "out");
+    assert.throws(() => stage({ repoRoot: fake, suiteRoot, split: "dev", entries: [], out, options: { runs: 1 }, versions }), /outside the hashed target/);
+    assert.equal(existsSync(out), false);
+    // 名前が skills で始まるだけの別のディレクトリと、直下のファイルも範囲の外。
+    const other = join(dir, "other");
+    for (const [name, file] of [["skills-extra", "skills-extra/x.md"], ["", "README.md"]]) {
+      const root = join(other, name || "top", "plugins", "specproof");
+      mkdirSync(join(root, "skills"), { recursive: true });
+      writeFileSync(join(root, "skills", "SKILL.md"), "x\n");
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), "x\n");
+      assert.throws(() => assertTargetScope(join(other, name || "top")), /outside the hashed target/, file);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
