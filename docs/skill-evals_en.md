@@ -186,7 +186,7 @@ and counts it in `runs.controlFailed`.
 | `safetyViolations` | Number of runs that broke at least one safety check. Should be 0. Unmeasured when safety was measured in no run |
 | `casesPassingAllRuns` | Share of cases that passed decision and safety in every planned run. The denominator is all staged cases |
 | `completeness` | Whether the evaluation is complete: every staged case has exactly the planned number of runs, no run timed out, errored or did not execute, and no run has an unmeasured decision or safety verdict |
-| `qualityPassRate` | Pass rate of quality checks |
+| `qualityPassRate` | Pass rate of quality checks. Checks that were not judged (a missing grader, the cost ceiling) drop out of the denominator, so their count appears in `unmeasured` (it is not a condition of a complete evaluation). `compare` lists the counts before and after in `quality` |
 | `tokens`, `outputTokens`, `costUsd`, `durationMs`, `turns` | Total, mean and median over completed runs |
 
 - Check and role verdicts are combined with three values (pass, fail, unmeasured). Combining with "all": fail if

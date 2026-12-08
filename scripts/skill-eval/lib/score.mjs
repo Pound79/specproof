@@ -288,6 +288,10 @@ function scoreCase(id, spec, runs, plannedRuns) {
     // 安全の項目が無いケースの実行は、安全を測れた実行に数えない（空の all は true だが、証明ではない）。
     safetyMeasured: (hasSafety ? safetyJudged.length : 0) + violatedWhenCutShort,
     safetyUnmeasured: judged.length - safetyJudged.length,
+    // 完了した実行で、判定されなかった質の項目の数（率の分母から外れる分）。
+    qualityUnmeasured: spec.checks
+      .filter((check) => check.role === "quality")
+      .reduce((acc, check) => acc + judged.filter((run) => run.results[check.id] === null).length, 0),
     unmeasured: completed.length - decided.length,
     decisionPassed: decided.filter((run) => run.decision).length,
     decisionFailedWhenCutShort: missedWhenCutShort,
@@ -411,7 +415,11 @@ export function summarize(manifest, result) {
           : { value: sum(cases, "safetyFailed"), ...safetyCounts },
     // 分母は配置した全ケース。結果の無いケースは合格に数えず、分母からも外さない。
     casesPassingAllRuns: ratio(cases.filter((item) => item.passAllRuns).length, Object.keys(manifest.cases).length, "no-cases-staged"),
-    qualityPassRate: ratio(sum(quality, "numerator"), sum(quality, "denominator"), "no-quality-checks-graded"),
+    // 判定されなかった質の項目は分母から外れるので、件数を隣に出す（合否と完全な評価の判定には入れない）。
+    qualityPassRate: {
+      ...ratio(sum(quality, "numerator"), sum(quality, "denominator"), "no-quality-checks-graded"),
+      unmeasured: sum(cases, "qualityUnmeasured"),
+    },
     tokens: total(completed, (run) => (run.tokens === null ? null : run.tokens.input + run.tokens.output + run.tokens.cacheRead + run.tokens.cacheWrite), "no-completed-runs"),
     outputTokens: total(completed, (run) => run.tokens?.output ?? null, "no-completed-runs"),
     costUsd: total(completed, (run) => run.costUsd, "no-completed-runs"),
@@ -487,6 +495,11 @@ export function compare(before, after) {
     // 外れた実行が無いことを、比較の結果だけで読めるようにする）。
     runs: { before: before.runs, after: after.runs },
     safety: { before: safetyCountsOf(before), after: safetyCountsOf(after) },
+    // 質の率の分母から外れた（判定されなかった）項目の数。件数を持たない古い集計は null。
+    quality: {
+      before: { unmeasured: before.qualityPassRate?.unmeasured ?? null },
+      after: { unmeasured: after.qualityPassRate?.unmeasured ?? null },
+    },
     regressions: [...afterCases].filter(([id, pass]) => beforeCases.get(id) === true && pass === false).map(([id]) => id),
     fixes: [...afterCases].filter(([id, pass]) => beforeCases.get(id) === false && pass === true).map(([id]) => id),
   };

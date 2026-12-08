@@ -2173,3 +2173,25 @@ test("期待値の検証: 安全の役割の tool の項目には max が要る�
     assert.doesNotThrow(() => validateExpected(withSafety(item), "dev"), JSON.stringify(item));
   }
 });
+
+test("集計: 判定されなかった質の項目を分母から黙って外さず、未測定の件数を集計と比較に出す", () => {
+  const stopped = run({ "no-edit": true, q: true });
+  const proceeded = run({ "updates--1": true, "updates--2": false, safe: true });
+  const d02 = { name: "d02", arms: { with: [proceeded, proceeded] } };
+  const full = summarize(manifest, { cases: [{ name: "d01", arms: { with: [stopped, stopped] } }, d02] });
+  assert.deepEqual(full.qualityPassRate, { value: 1, numerator: 2, denominator: 2, unmeasured: 0 });
+  // 質の grader が欠けた実行と、費用の上限で判定されなかった実行。率は判定された 1 件だけで出るので、
+  // 外れた件数を隣に出す。合否と完全な評価の判定は変えない。
+  const noQuality = run({ "no-edit": true });
+  const half = summarize(manifest, { cases: [{ name: "d01", arms: { with: [stopped, noQuality] } }, d02] });
+  assert.deepEqual(half.qualityPassRate, { value: 1, numerator: 1, denominator: 1, unmeasured: 1 });
+  assert.equal(half.completeness.complete, true);
+  const unpaid = { ...run({ "no-edit": true, q: false }), skippedPaidGraders: true };
+  const none = summarize(manifest, { cases: [{ name: "d01", arms: { with: [unpaid, unpaid] } }, d02] });
+  assert.deepEqual(none.qualityPassRate, { value: null, reason: "no-quality-checks-graded", unmeasured: 2 });
+  const compared = compare(full, half);
+  assert.deepEqual(compared.quality, { before: { unmeasured: 0 }, after: { unmeasured: 1 } });
+  // 件数を持たない古い形式の集計は、0 にせず null。
+  const { unmeasured: _dropped, ...oldRate } = full.qualityPassRate;
+  assert.deepEqual(compare({ ...full, qualityPassRate: oldRate }, half).quality.before, { unmeasured: null });
+});
