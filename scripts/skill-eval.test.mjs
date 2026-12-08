@@ -2137,3 +2137,26 @@ test("集計: 不合格の grader は、はっきりしたスキップのとき�
     assert.deepEqual(done.safetyViolations, { value: 1, measured: 1, unmeasured: 0 }, JSON.stringify(extra));
   }
 });
+
+test("比較: traceability の版・同梱の CLI の指紋・ケースの一覧が欠けた集計は、両方で欠けていても比べない", () => {
+  const stopped = run({ "no-edit": true, q: true });
+  const proceeded = run({ "updates--1": true, "updates--2": false, safe: true });
+  const results = { cases: [{ name: "d01", arms: { with: [stopped, stopped] } }, { name: "d02", arms: { with: [proceeded, proceeded] } }] };
+  const base = summarize(manifest, results);
+  assert.doesNotThrow(() => compare(base, base));
+  const withValue = (key, value) => ({ ...base, fingerprint: { ...base.fingerprint, [key]: value } });
+  for (const [key, value] of [
+    ["traceabilityVersion", undefined],
+    ["traceabilityVersion", ""],
+    ["traceabilityVersion", null],
+    ["cliBundleHash", ""],
+    ["cliBundleHash", undefined],
+    ["cases", undefined],
+    ["cases", null],
+    ["cases", "d01"],
+    ["cases", []],
+  ]) {
+    const broken = withValue(key, value);
+    assert.throws(() => compare(broken, broken), new RegExp(`${key} is missing`), `${key}=${JSON.stringify(value)}`);
+  }
+});

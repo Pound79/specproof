@@ -441,12 +441,14 @@ export function compare(before, after) {
     if (before.fingerprint[key] !== after.fingerprint[key]) reasons.push(`${key} differs`);
   }
   // 両方で同じように欠けた値は「違わない」が、同じ条件と確かめられたわけではない。split・指紋・モデル・
-  // 回数が欠けた（空・形の違う）集計は比べない。
+  // 回数・traceability の版・同梱の CLI の指紋・ケースの一覧が欠けた（空・形の違う）集計は比べない。
   const isName = (value) => typeof value === "string" && value !== "";
   const present = {
     split: (summary) => isName(summary.split),
-    ...Object.fromEntries(["suiteHash", "skillHash", "model", "judgeModel"].map((key) => [key, (summary) => isName(summary.fingerprint[key])])),
+    ...Object.fromEntries(["suiteHash", "skillHash", "model", "judgeModel", "traceabilityVersion", "cliBundleHash"].map((key) => [key, (summary) => isName(summary.fingerprint[key])])),
     runs: (summary) => Number.isInteger(summary.fingerprint.runs) && summary.fingerprint.runs >= 1,
+    // ケースの一覧が両方で欠けると、走らせたケースの集合を比べられない。
+    cases: (summary) => Array.isArray(summary.fingerprint.cases) && summary.fingerprint.cases.length > 0,
   };
   for (const [key, ok] of Object.entries(present)) {
     if (!ok(before) || !ok(after)) reasons.push(`${key} is missing`);
@@ -457,18 +459,13 @@ export function compare(before, after) {
     const known = (summary) => typeof summary.fingerprint[key] === "string" && !["", "unknown"].includes(summary.fingerprint[key]);
     if (!known(before) || !known(after)) reasons.push(`${key} is unknown`);
   }
-  // 版の文字列が同じでも、同梱したビルドの成果物が違えば土台の check・update の動きが変わりうる。
-  // 指紋を持たない古い集計は、同じ同梱物と確かめられないので比べない。
-  if (typeof before.fingerprint.cliBundleHash !== "string" || typeof after.fingerprint.cliBundleHash !== "string") {
-    reasons.push("cliBundleHash is missing");
-  }
   // 回数の足りない実行・結果の無いケース・完了しなかった実行を含む集計は、率の分母が揃わない。
   // completeness を持たない古い形式の集計も、完全と確かめられないので比べない。
   for (const [label, summary] of [["before", before], ["after", after]]) {
     if (summary.completeness?.complete !== true) reasons.push(`${label} is not a complete evaluation`);
   }
   // 走らせたケースの集合が違えば、率の差は分母の差になる。
-  const caseSet = (summary) => JSON.stringify([...(summary.fingerprint.cases ?? [])].sort());
+  const caseSet = (summary) => JSON.stringify(Array.isArray(summary.fingerprint.cases) ? [...summary.fingerprint.cases].sort() : null);
   if (caseSet(before) !== caseSet(after)) reasons.push("staged cases differ");
   if (JSON.stringify([...before.notRun].sort()) !== JSON.stringify([...after.notRun].sort())) {
     reasons.push("cases without results differ");
