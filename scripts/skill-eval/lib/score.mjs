@@ -95,12 +95,13 @@ const PAID_GRADER_FLAGS = ["skippedPaidGraders", "skipped_paid_graders"];
  *   られない（ターン上限での打ち切りを、状態の欄を使わずに表す形かもしれない。未較正）。
  * - 時間切れ・中止・スキップの印の欄は、camelCase と snake_case の両方を読む。読めない値は unknown。
  * - fail を含む状態は、grader の不合格で付く状態かもしれない（未較正）。完了から外すと不合格の
- *   実行が分母から消えるので、不合格の grader があれば完了にする。grader の結果が無ければエラー、
+ *   実行が分母から消えるので、不合格の grader があれば完了にする。known（manifest にある grader の
+ *   名前）を渡されたときは、その中の不合格だけを数える（集計に入らない grader は理由にしない）。grader の結果が無ければエラー、
  *   結果はあるのに不合格の grader が無ければ、状態と結果が食い違うので unknown にする。
  * - 知らない状態（費用の上限での中断など）と、欄はあるのに空の状態は unknown にして、完了に数えない。
  * - error の欄に値がある実行は、状態が成功を示していても完了に数えない。
  */
-function statusOf(run, graders) {
+function statusOf(run, graders, known) {
   const hasGraders = graders.size > 0;
   // status と outcome の両方を見る。どちらかが完了でない状態なら、完了に数えない。空の文字列は
   // 「欄が無い」ではなく、読めない状態として残す（下の OK_STATUS に当たらず unknown になる）。
@@ -122,17 +123,18 @@ function statusOf(run, graders) {
   // 実行そのものの失敗かもしれないので unknown。
   if (any(/fail/)) {
     if (!hasGraders) return "error";
-    return [...graders.values()].includes(false) && texts.every((text) => FAILED_STATUS.test(text) || OK_STATUS.test(text)) ? "ok" : "unknown";
+    const failing = [...graders].some(([name, passed]) => passed === false && (known === null || known.has(name)));
+    return failing && texts.every((text) => FAILED_STATUS.test(text) || OK_STATUS.test(text)) ? "ok" : "unknown";
   }
   if (texts.length === 0) return hasGraders ? "unknown" : "not-run";
   return texts.every((text) => OK_STATUS.test(text)) ? "ok" : "unknown";
 }
 
-/** 1 回の実行を、grader の合否・状態・費用の形に揃える。 */
-export function normalizeRun(run) {
+/** 1 回の実行を、grader の合否・状態・費用の形に揃える。known は、manifest にある grader の名前の集合。 */
+export function normalizeRun(run, known = null) {
   if (!isObject(run)) throw new Error("skill-eval: a run must be an object");
   const graders = gradersOf(run);
-  const status = statusOf(run, graders);
+  const status = statusOf(run, graders, known);
   const input = firstNumber(run, ["usage.input_tokens", "usage.inputTokens", "inputTokens"]);
   const output = firstNumber(run, ["usage.output_tokens", "usage.outputTokens", "outputTokens"]);
   const cacheRead = firstNumber(run, ["usage.cache_read_input_tokens", "usage.cacheReadInputTokens"]) ?? 0;
@@ -149,8 +151,11 @@ export function normalizeRun(run) {
   };
 }
 
-/** 結果のファイルから、ケース名ごとの実行の配列を取り出す（with の腕だけ）。 */
-export function runsOf(result) {
+/**
+ * 結果のファイルから、ケース名ごとの実行の配列を取り出す（with の腕だけ）。specs（manifest の cases）を
+ * 渡されたときは、実行の状態を、そのケースの項目が使う grader に照らして決める。
+ */
+export function runsOf(result, specs = null) {
   if (!isObject(result) || !Array.isArray(result.cases)) {
     throw new Error("skill-eval: results must have a cases array");
   }
@@ -162,7 +167,8 @@ export function runsOf(result) {
     if (!Array.isArray(runs)) throw new Error(`skill-eval: runs of ${name} must be an array`);
     // 同じケースの結果が 2 つあると、後の 1 つだけが残って前の実行が消える。後勝ちにせず拒む。
     if (byCase.has(name)) throw new Error(`skill-eval: duplicate case ${name} in results`);
-    byCase.set(name, runs.map(normalizeRun));
+    const known = specs !== null && Object.hasOwn(specs, name) ? new Set(specs[name].checks.flatMap((check) => check.graders)) : null;
+    byCase.set(name, runs.map((run) => normalizeRun(run, known)));
   }
   return byCase;
 }
@@ -300,7 +306,7 @@ function scoreCase(id, spec, runs, plannedRuns) {
  * - safetyViolations: 安全の項目を 1 つでも破った実行の数（0 であるべき）
  */
 export function summarize(manifest, result) {
-  const runsByCase = runsOf(result);
+  const runsByCase = runsOf(result, manifest.cases);
   const unknown = [...runsByCase.keys()].filter((name) => !Object.hasOwn(manifest.cases, name));
   if (unknown.length > 0) throw new Error(`skill-eval: results for unknown cases: ${unknown.join(", ")}`);
   const plannedRuns = Number.isInteger(manifest.settings?.runs) && manifest.settings.runs > 0 ? manifest.settings.runs : null;

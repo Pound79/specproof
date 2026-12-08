@@ -1829,3 +1829,23 @@ test("集計: スキップ・エラーを印や状態の欄で表した grader �
     assert.equal(summary.completeness.complete, false, JSON.stringify(extra));
   }
 });
+
+test("集計: failed の実行を完了に数えるのは、manifest にある grader が不合格のときだけ", () => {
+  const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
+  const failedRun = (graders) => ({ ...run(graders), status: "failed" });
+  // manifest に無い grader の不合格は、failed の理由にならない。状態と結果が食い違うので unknown。
+  const stray = summarize(one, { cases: [{ name: "d01", runs: [failedRun({ "no-edit": true, q: true, "not-in-manifest": false })] }] });
+  assert.equal(stray.runs.completed, 0);
+  assert.equal(stray.runs.unknownStatus, 1);
+  assert.equal(stray.completeness.complete, false);
+  assert.equal(stray.decisionAccuracy.value, null);
+  assert.equal(stray.costUsd.value, null);
+  // manifest にある grader の不合格なら完了（不合格の実行を分母から消さない）。
+  const real = summarize(one, { cases: [{ name: "d01", runs: [failedRun({ "no-edit": false, q: true, "not-in-manifest": false })] }] });
+  assert.equal(real.runs.completed, 1);
+  assert.deepEqual(real.missRate, { value: 1, numerator: 1, denominator: 1, timeouts: 0 });
+  assert.equal(real.completeness.complete, true);
+  // 拡張子付きの名前も、同じ grader として照らす。
+  const suffixed = { ...failedRun({}), graders: [{ name: "no-edit.md", passed: false }, { name: "q", passed: true }] };
+  assert.equal(summarize(one, { cases: [{ name: "d01", runs: [suffixed] }] }).runs.completed, 1);
+});
