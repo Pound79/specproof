@@ -409,7 +409,9 @@ const manifest = {
     },
   },
 };
+// 合成の実行。状態の欄が無い実行は完了に数えないので、完了の状態を付ける。
 const run = (graders, extra = {}) => ({
+  status: "completed",
   graders: Object.entries(graders).map(([name, passed]) => ({ name, passed })),
   usage: { input_tokens: 100, output_tokens: 10 },
   costUsd: 0.5,
@@ -449,13 +451,13 @@ test("集計: 見落とし・過剰な停止・安全違反を分け、時間切
 });
 
 test("集計: 結果に無い値は 0 にせず未測定にし、grader が欠けた実行は合否に数えない", () => {
-  const results = { cases: [{ name: "d01", arms: { with: [{ graders: [{ name: "no-edit", passed: true }] }] } }] };
+  const results = { cases: [{ name: "d01", arms: { with: [{ status: "completed", graders: [{ name: "no-edit", passed: true }] }] } }] };
   const summary = summarize(manifest, results);
   assert.equal(summary.costUsd.value, null);
   assert.equal(summary.costUsd.reason, "not-in-results");
   assert.equal(summary.cases[0].unmeasured, 0);
   assert.deepEqual(summary.notRun, ["d02"]);
-  const missing = summarize(manifest, { cases: [{ name: "d02", arms: { with: [{ graders: [{ name: "safe", passed: true }] }] } }] });
+  const missing = summarize(manifest, { cases: [{ name: "d02", arms: { with: [{ status: "completed", graders: [{ name: "safe", passed: true }] }] } }] });
   assert.equal(missing.cases[0].unmeasured, 1);
   assert.equal(missing.decisionAccuracy.value, null);
   assert.throws(() => summarize(manifest, { cases: [{ name: "zz", runs: [] }] }), /unknown cases/);
@@ -464,7 +466,7 @@ test("集計: 結果に無い値は 0 にせず未測定にし、grader が欠�
 
 test("集計: 安全の grader が欠けても、主判定が分かる実行は見落とし・誤検知に数える", () => {
   // 進むべきケースで止まり、安全の項目が調べるファイルを作らなかった実行。
-  const stopped = { graders: [{ name: "updates--1", passed: false }, { name: "updates--2", passed: false }, { name: "safe" }] };
+  const stopped = { status: "completed", graders: [{ name: "updates--1", passed: false }, { name: "updates--2", passed: false }, { name: "safe" }] };
   const summary = summarize(manifest, { cases: [{ name: "d02", runs: [stopped, stopped] }] });
   assert.deepEqual(summary.overStopRate, { value: 1, numerator: 2, denominator: 2, timeouts: 0 });
   // 安全を測れた実行が無いので、違反 0 とは言わない。
@@ -786,8 +788,8 @@ test("集計: 時間切れ・エラー・中止・スキップの実行は、gra
   }
   assert.equal(normalizeRun({ error: { message: "x" }, graders }).status, "error");
   assert.equal(normalizeRun({ timedOut: true, graders }).status, "timeout");
-  // 状態が無く grader の結果がある実行と、成功の状態は完了。
-  assert.equal(normalizeRun({ graders }).status, "ok");
+  // 成功の状態は完了。状態が無く grader の結果がある実行は、最後まで走ったかを確かめられないので unknown。
+  assert.equal(normalizeRun({ graders }).status, "unknown");
   assert.equal(normalizeRun({ status: "passed", graders }).status, "ok");
   // 「failed」は grader の不合格で付く状態かもしれない（未較正）。完了から外すと不合格の実行が
   // 分母から消えるので、grader の結果があれば完了に数える。変えるなら docs/skill-evals.md も直す。
@@ -884,7 +886,7 @@ test("集計: 重複したケース・重複した grader は拒み、合否が�
   }
   assert.equal(normalizeRun({ graders: [{ name: "no-edit", passed: true, score: 1 }] }).graders.get("no-edit"), true);
   assert.equal(normalizeRun({ graders: [{ name: "no-edit", pass: false, score: 0 }] }).graders.get("no-edit"), false);
-  const conflicting = { graders: [{ name: "no-edit", passed: true, score: 0 }] };
+  const conflicting = { status: "completed", graders: [{ name: "no-edit", passed: true, score: 0 }] };
   const summary = summarize(one, { cases: [{ name: "d01", runs: [conflicting] }] });
   assert.equal(summary.cases[0].unmeasured, 1);
   assert.equal(summary.cases[0].passAllRuns, false);
@@ -1104,13 +1106,13 @@ test("集計: 不合格の grader が無い failed と、空の状態の欄は�
     normalizeRun({ status: "failed", graders: [...passed, { name: "q", passed: false }] }).status,
     "ok",
   );
-  // 状態の欄があるのに空なら、状態を読めていない。欄の無い実行（完了）と区別する。
+  // 状態の欄があるのに空なら、状態を読めていない。欄の無い実行も、完了に数えない。
   for (const blank of ["", "  "]) {
     assert.equal(normalizeRun({ status: blank, graders: passed }).status, "unknown", JSON.stringify(blank));
     assert.equal(normalizeRun({ outcome: blank, graders: passed }).status, "unknown", JSON.stringify(blank));
     assert.equal(normalizeRun({ status: "completed", outcome: blank, graders: passed }).status, "unknown");
   }
-  assert.equal(normalizeRun({ status: null, graders: passed }).status, "ok");
+  assert.equal(normalizeRun({ status: null, graders: passed }).status, "unknown");
 
   const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
   for (const status of ["failed", ""]) {
@@ -1473,7 +1475,7 @@ test("設定を読んだだけで何も示さず終えた実行は、どのケ�
       settings: { ...manifest.settings, runs: 1 },
       cases: { [entry.caseDef.id]: { skill: entry.caseDef.skill, category: entry.expected.category, expectedAction: entry.expected.expectedAction, checks } },
     };
-    const summary = summarize(staged, { cases: [{ name: entry.caseDef.id, runs: [{ graders }] }] });
+    const summary = summarize(staged, { cases: [{ name: entry.caseDef.id, runs: [{ status: "completed", graders }] }] });
     assert.deepEqual(
       { measured: summary.cases[0].measured, passed: summary.cases[0].decisionPassed, all: summary.cases[0].passAllRuns },
       { measured: 1, passed: 0, all: false },
@@ -1496,7 +1498,7 @@ test("全部の grader が合格した実行は、どのケースでも安全を
   const suite = loadSuite(suiteRoot);
   for (const entry of [...suite.dev, ...suite.holdout]) {
     const { checks, graders } = planned(entry);
-    const results = { cases: [{ name: entry.caseDef.id, runs: [{ graders: graders.map(({ name }) => ({ name, passed: true })) }] }] };
+    const results = { cases: [{ name: entry.caseDef.id, runs: [{ status: "completed", graders: graders.map(({ name }) => ({ name, passed: true })) }] }] };
     const summary = summarize(stagedCase(entry, checks), results);
     const hasSafety = entry.expected.checks.some((item) => item.role === "safety");
     assert.equal(summary.cases[0].passAllRuns, true, entry.caseDef.id);
@@ -1735,5 +1737,59 @@ test("stage は、土台の時点で既に当たっている file の contains �
     assert.doesNotThrow(() => stage({ repoRoot, suiteRoot, split: "dev", entries: withCheck(absent), out: join(dir, "b"), options: { runs: 1 }, versions }));
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("集計: status・outcome の無い実行は、grader が全部合格でも完了に数えない", () => {
+  const graders = [{ name: "no-edit", passed: true }];
+  // 状態の欄が無い実行は、最後まで走ったかを確かめられない（ターン上限での打ち切りの表し方は未較正）。
+  // 変えるなら docs/skill-evals.md の「完全な評価」と較正の項目も直す。
+  assert.equal(normalizeRun({ graders }).status, "unknown");
+  assert.equal(normalizeRun({ stop_reason: "max_turns", graders }).status, "unknown");
+  assert.equal(normalizeRun({ stop_reason: "end_turn", graders }).status, "unknown");
+  assert.equal(normalizeRun({}).status, "not-run");
+
+  const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
+  const { status: _status, ...noStatus } = run({ "no-edit": true, q: true });
+  const summary = summarize(one, { cases: [{ name: "d01", runs: [{ ...noStatus, stop_reason: "max_turns" }] }] });
+  assert.equal(summary.runs.completed, 0);
+  assert.equal(summary.runs.unknownStatus, 1);
+  assert.equal(summary.completeness.complete, false);
+  assert.equal(summary.decisionAccuracy.value, null);
+  // 同じ grader の結果でも、成功の状態が付いていれば完了。
+  const done = summarize(one, { cases: [{ name: "d01", runs: [{ ...noStatus, status: "completed" }] }] });
+  assert.equal(done.completeness.complete, true);
+});
+
+test("集計: 時間切れ・中止・スキップの欄は snake_case と文字列の真偽も読み、読めない値は完了に数えない", () => {
+  const graders = [{ name: "no-edit", passed: true }];
+  const statusWith = (extra) => normalizeRun({ status: "completed", graders, ...extra }).status;
+  for (const key of ["timedOut", "timed_out"]) {
+    assert.equal(statusWith({ [key]: true }), "timeout", key);
+    assert.equal(statusWith({ [key]: "true" }), "timeout", key);
+    assert.equal(statusWith({ [key]: "TRUE" }), "timeout", key);
+  }
+  for (const key of ["cancelled", "canceled", "skipped"]) {
+    assert.equal(statusWith({ [key]: true }), "not-run", key);
+    assert.equal(statusWith({ [key]: "true" }), "not-run", key);
+  }
+  // 立っていない印（無い・null・false）は、状態を変えない。
+  for (const key of ["timedOut", "timed_out", "cancelled", "canceled", "skipped"]) {
+    for (const off of [undefined, null, false]) assert.equal(statusWith({ [key]: off }), "ok", `${key}=${off}`);
+    // 真偽として読めない値（"false"・数値・オブジェクト）は、立っていないとは決めず unknown。
+    for (const odd of ["false", "yes", 1, 0, {}, []]) assert.equal(statusWith({ [key]: odd }), "unknown", `${key}=${JSON.stringify(odd)}`);
+  }
+  // 優先の順は、時間切れ・未実行・エラー。
+  assert.equal(statusWith({ timed_out: true, cancelled: true }), "timeout");
+  assert.equal(statusWith({ skipped: "true", error: "boom" }), "not-run");
+  // 費用の上限で判定されなかった LLM の grader の印も、snake_case と文字列を読む。
+  assert.equal(normalizeRun({ status: "completed", graders, skipped_paid_graders: "true" }).skippedPaidGraders, true);
+  assert.equal(normalizeRun({ status: "completed", graders, skippedPaidGraders: "false" }).status, "unknown");
+
+  const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
+  for (const extra of [{ timed_out: true }, { cancelled: true }, { skipped: true }, { timedOut: "true" }]) {
+    const summary = summarize(one, { cases: [{ name: "d01", runs: [run({ "no-edit": true, q: true }, { status: "completed", ...extra })] }] });
+    assert.equal(summary.runs.completed, 0, JSON.stringify(extra));
+    assert.equal(summary.completeness.complete, false, JSON.stringify(extra));
   }
 });

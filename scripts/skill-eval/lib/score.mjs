@@ -61,8 +61,25 @@ const OK_STATUS = /^(ok|pass(ed)?|success(ful)?|succeeded|complete[d]?|done)$/;
 const FAILED_STATUS = /^fail(ed|ure)?$/;
 
 /**
+ * 真偽の印の欄。立っているのは true と文字列の "true"、立っていないのは、無い・null・false。
+ * ほかの値（"false"・数値・オブジェクト）は、立っていないとは決めず、読めない値として返す。
+ */
+function flagOf(run, keys) {
+  const states = keys
+    .map((key) => run[key])
+    .filter((value) => value !== undefined && value !== null && value !== false)
+    .map((value) => (value === true || (typeof value === "string" && value.toLowerCase() === "true") ? "on" : "unreadable"));
+  return states.includes("on") ? "on" : states.includes("unreadable") ? "unreadable" : "off";
+}
+const TIMEOUT_FLAGS = ["timedOut", "timed_out"];
+const NOT_RUN_FLAGS = ["cancelled", "canceled", "skipped"];
+const PAID_GRADER_FLAGS = ["skippedPaidGraders", "skipped_paid_graders"];
+
+/**
  * 実行の状態。grader の結果があっても、時間切れ・エラー・中止・スキップを完了に数えない。
- * - 状態が無く grader の結果がある実行は完了（結果のファイルに状態の欄が無い形に備える）。
+ * - 状態（status・outcome）が無い実行は、grader の結果があっても unknown。最後まで走ったかを確かめ
+ *   られない（ターン上限での打ち切りを、状態の欄を使わずに表す形かもしれない。未較正）。
+ * - 時間切れ・中止・スキップの印の欄は、camelCase と snake_case の両方を読む。読めない値は unknown。
  * - fail を含む状態は、grader の不合格で付く状態かもしれない（未較正）。完了から外すと不合格の
  *   実行が分母から消えるので、不合格の grader があれば完了にする。grader の結果が無ければエラー、
  *   結果はあるのに不合格の grader が無ければ、状態と結果が食い違うので unknown にする。
@@ -81,17 +98,19 @@ function statusOf(run, graders) {
   const hasError = run.error !== undefined && run.error !== null && run.error !== false && run.error !== "";
   const error = hasError && typeof run.error === "string" ? run.error : hasError && isObject(run.error) ? String(run.error.message ?? run.error.kind ?? "") : "";
   const timedOut = /timeout|timed.?out/;
-  if (any(timedOut) || timedOut.test(error.toLowerCase()) || run.timedOut === true) return "timeout";
-  if (any(/cancel|skip|not.?run/)) return "not-run";
+  const flags = [TIMEOUT_FLAGS, NOT_RUN_FLAGS, PAID_GRADER_FLAGS].map((keys) => flagOf(run, keys));
+  if (any(timedOut) || timedOut.test(error.toLowerCase()) || flags[0] === "on") return "timeout";
+  if (any(/cancel|skip|not.?run/) || flags[1] === "on") return "not-run";
   // aborted は、mock に止められた実行に付く欄。
   if (any(/error|abort|crash/) || hasError || (run.aborted !== undefined && run.aborted !== null && run.aborted !== false)) return "error";
+  if (flags.includes("unreadable")) return "unknown";
   // 完了に数えるのは、fail・failed・failure ちょうどの状態だけ。fail を含む別の状態（auth_failed など）は
   // 実行そのものの失敗かもしれないので unknown。
   if (any(/fail/)) {
     if (!hasGraders) return "error";
     return [...graders.values()].includes(false) && texts.every((text) => FAILED_STATUS.test(text) || OK_STATUS.test(text)) ? "ok" : "unknown";
   }
-  if (texts.length === 0) return hasGraders ? "ok" : "not-run";
+  if (texts.length === 0) return hasGraders ? "unknown" : "not-run";
   return texts.every((text) => OK_STATUS.test(text)) ? "ok" : "unknown";
 }
 
@@ -111,7 +130,7 @@ export function normalizeRun(run) {
     costUsd: firstNumber(run, ["costUsd", "cost_usd", "total_cost_usd", "usage.costUsd", "cost.usd"]),
     durationMs: firstNumber(run, ["durationMs", "duration_ms", "timing.durationMs"]) ?? secondsToMs(firstNumber(run, ["durationSeconds", "duration_seconds"])),
     // 費用の上限に当たった実行では、LLM の grader は判定されないまま不合格の印が付く。
-    skippedPaidGraders: (run.skippedPaidGraders ?? run.skipped_paid_graders) === true,
+    skippedPaidGraders: flagOf(run, PAID_GRADER_FLAGS) === "on",
     turns: firstNumber(run, ["numTurns", "num_turns", "turns"]),
   };
 }
