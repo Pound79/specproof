@@ -426,7 +426,7 @@ const COSTS = ["tokens", "outputTokens", "costUsd", "durationMs", "turns"];
 
 /**
  * 2 つの集計を比べる。評価基準（suiteHash）か条件（split・model・judge・runs・同梱の CLI・Claude Code と
- * Node.js の版）が違う集計と、不完全な集計は比べない。
+ * Node.js の版）が違う・欠けた集計と、不完全な集計は比べない。
  * 評価対象（skillHash）が同じなら、差はばらつきとして示す。
  */
 export function compare(before, after) {
@@ -435,6 +435,17 @@ export function compare(before, after) {
   if (before.fingerprint.suiteHash !== after.fingerprint.suiteHash) reasons.push("suiteHash differs (criteria changed)");
   for (const key of ["model", "judgeModel", "runs", "traceabilityVersion", "cliBundleHash", "nodeVersion", "claudeCodeVersion"]) {
     if (before.fingerprint[key] !== after.fingerprint[key]) reasons.push(`${key} differs`);
+  }
+  // 両方で同じように欠けた値は「違わない」が、同じ条件と確かめられたわけではない。split・指紋・モデル・
+  // 回数が欠けた（空・形の違う）集計は比べない。
+  const isName = (value) => typeof value === "string" && value !== "";
+  const present = {
+    split: (summary) => isName(summary.split),
+    ...Object.fromEntries(["suiteHash", "skillHash", "model", "judgeModel"].map((key) => [key, (summary) => isName(summary.fingerprint[key])])),
+    runs: (summary) => Number.isInteger(summary.fingerprint.runs) && summary.fingerprint.runs >= 1,
+  };
+  for (const [key, ok] of Object.entries(present)) {
+    if (!ok(before) || !ok(after)) reasons.push(`${key} is missing`);
   }
   // Claude Code と Node.js の版が違えば、同じ skill でも動きが変わりうる。版が分からない集計（古い形式・
   // claude を見つけられなかった stage）は、同じ版と確かめられないので比べない。

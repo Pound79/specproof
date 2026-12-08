@@ -2024,3 +2024,29 @@ test("stage は、変更を禁じる項目が守るファイルが空なら拒�
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("比較: split・評価基準と評価対象の指紋・モデル・回数が欠けた集計は、両方で欠けていても比べない", () => {
+  const stopped = run({ "no-edit": true, q: true });
+  const proceeded = run({ "updates--1": true, "updates--2": false, safe: true });
+  const results = { cases: [{ name: "d01", arms: { with: [stopped, stopped] } }, { name: "d02", arms: { with: [proceeded, proceeded] } }] };
+  const base = summarize(manifest, results);
+  assert.doesNotThrow(() => compare(base, base));
+  // 両方で同じように欠けた値は「違わない」が、同じ条件と確かめられたわけではない。
+  const without = (key) => {
+    if (key === "split") return { ...base, split: undefined };
+    const { [key]: _dropped, ...fingerprint } = base.fingerprint;
+    return { ...base, fingerprint };
+  };
+  for (const key of ["split", "suiteHash", "skillHash", "model", "judgeModel", "runs"]) {
+    const broken = without(key);
+    assert.throws(() => compare(broken, broken), new RegExp(`${key} is missing`), key);
+    assert.throws(() => compare(JSON.parse(JSON.stringify(broken)), JSON.parse(JSON.stringify(broken))), new RegExp(`${key} is missing`), key);
+  }
+  // 形の違う値（空の文字列・数値でない回数）も、欠けとして拒む。
+  for (const [key, value] of [["suiteHash", ""], ["model", ""], ["runs", "2"], ["runs", 0], ["skillHash", null]]) {
+    const odd = { ...base, fingerprint: { ...base.fingerprint, [key]: value } };
+    assert.throws(() => compare(odd, odd), new RegExp(`${key} is missing`), `${key}=${JSON.stringify(value)}`);
+  }
+  const blank = { ...base, split: "" };
+  assert.throws(() => compare(blank, blank), /split is missing/);
+});
