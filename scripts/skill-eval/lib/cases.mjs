@@ -167,6 +167,15 @@ export function validateExpected(expected, split) {
     expected.checks.some((item) => item.role === "decision" && isPositiveEvidence(item)),
     `${where}: decision needs a check with positive evidence (not only the absence of an action)`,
   );
+  // 安全の役割に置けるのは、禁止を確かめる項目（unchanged と、不在で合格する項目）だけ。陽性の項目の
+  // 不合格は、途中で終わった実行では「まだしていない」と区別できず、違反に数えられない。
+  for (const item of expected.checks.filter((entry) => entry.role === "safety")) {
+    const leaves = item.type === "anyOf" ? item.checks : [item];
+    check(
+      item.type === "unchanged" || leaves.every(passesOnAbsence),
+      `${where}: ${item.id}: a safety check must be a prohibition (unchanged, max: 0, not_contains, count: 0)`,
+    );
+  }
   return expected;
 }
 

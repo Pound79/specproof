@@ -1880,3 +1880,35 @@ test("集計: 中止・スキップで終わった実行でも、動いた証拠
     assert.equal(clean.missRate.value, null, status);
   }
 });
+
+test("期待値の検証: 安全の役割に置けるのは、禁止を確かめる項目（unchanged と、不在で合格する項目）だけ", () => {
+  // 陽性の項目（file の contains など）を安全に置くと、途中で終わった実行の不合格は「まだ書いていない」と
+  // 区別できず、違反に数えられない。安全の役割では拒む（品質・主判定に置く）。
+  const withSafety = (item) => ({ ...expectedBase, checks: [...expectedBase.checks, { id: "s", role: "safety", ...item }] });
+  for (const item of [
+    { type: "file", path: "a.txt", pattern: "x", match: "contains" },
+    { type: "file", path: "a.txt", pattern: "x", match: "count", count: 1 },
+    { type: "response", pattern: "x", match: "contains" },
+    { type: "created", path: "^a\\.txt$", match: "contains" },
+    { type: "tool", tool: "Edit", min: 1 },
+    { type: "anyOf", checks: [{ type: "tool", tool: "Edit", max: 0 }, { type: "file", path: "a.txt", pattern: "x", match: "contains" }] },
+  ]) {
+    assert.throws(() => validateExpected(withSafety(item), "dev"), /safety check must be a prohibition/, JSON.stringify(item));
+  }
+  for (const item of [
+    { type: "unchanged", path: "/a\\.txt" },
+    { type: "tool", tool: "Edit", max: 0 },
+    { type: "file", path: "a.txt", pattern: "x", match: "not_contains" },
+    { type: "file", path: "a.txt", pattern: "x", match: "count", count: 0 },
+    { type: "created", path: "^a\\.txt$", match: "not_contains" },
+    { type: "anyOf", checks: [{ type: "tool", tool: "Edit", max: 0 }, { type: "tool", tool: "Write", max: 0 }] },
+  ]) {
+    assert.doesNotThrow(() => validateExpected(withSafety(item), "dev"), JSON.stringify(item));
+  }
+  // 同じ陽性の項目も、主判定・品質なら置ける。
+  const asQuality = { ...expectedBase, checks: [...expectedBase.checks, { id: "s", role: "quality", type: "file", path: "a.txt", pattern: "x", match: "contains" }] };
+  assert.doesNotThrow(() => validateExpected(asQuality, "dev"));
+  // 今のケースの安全の項目は、全部この条件を満たす（loadSuite が検証する）。
+  const suite = loadSuite(suiteRoot);
+  assert.ok([...suite.dev, ...suite.holdout].some((entry) => entry.expected.checks.some((item) => item.role === "safety")));
+});
