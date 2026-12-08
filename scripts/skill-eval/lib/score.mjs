@@ -23,19 +23,33 @@ const firstNumber = (object, keys) => {
 export const allOf = (values) => (values.includes(false) ? false : values.includes(null) ? null : true);
 export const anyOf = (values) => (values.includes(true) ? true : values.includes(null) ? null : false);
 
+const GRADER_PASSED = /^pass(ed)?$/;
+const GRADER_FAILED = /^fail(ed|ure)?$/;
+// 判定が済んだことだけを示す状態。合否は示さない。
+const GRADER_DONE = /^(ok|success(ful)?|succeeded|complete[d]?|done)$/;
+
 /**
  * grader の合否。合否を示す値（passed・pass・score）が食い違えば null（未測定）。スキップされた・エラーに
  * なった grader に付いた合否は、判定の結果ではないので null。
+ * - skipped の欄は、無い・null・false のほかの値なら（文字列・数値でも）スキップとして読む。
+ * - grader の状態の欄（status・outcome）は、合否を弱める向きにだけ使う。スキップ・エラー・読めない
+ *   値と、合否と食い違う状態は null。状態の欄だけでは、合格にも不合格にも読まない。
  */
 function graderPassed(grader) {
-  const failedToJudge = grader.error !== undefined && grader.error !== null && grader.error !== false && grader.error !== "";
-  if (grader.skipped === true || failedToJudge) return null;
+  const given = (value) => value !== undefined && value !== null && value !== false;
+  const failedToJudge = given(grader.error) && grader.error !== "";
+  if (given(grader.skipped) || failedToJudge) return null;
   const verdicts = [
     typeof grader.passed === "boolean" ? grader.passed : null,
     typeof grader.pass === "boolean" ? grader.pass : null,
     typeof grader.score === "number" && Number.isFinite(grader.score) ? grader.score >= 1 : null,
   ].filter((value) => value !== null);
   if (verdicts.length === 0 || new Set(verdicts).size > 1) return null;
+  for (const state of [grader.status, grader.outcome].filter((value) => value !== undefined && value !== null)) {
+    const text = typeof state === "string" ? state.toLowerCase() : "(not a string)";
+    if (GRADER_DONE.test(text)) continue;
+    if (!(verdicts[0] ? GRADER_PASSED : GRADER_FAILED).test(text)) return null;
+  }
   return verdicts[0];
 }
 

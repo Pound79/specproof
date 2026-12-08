@@ -1793,3 +1793,39 @@ test("集計: 時間切れ・中止・スキップの欄は snake_case と文字
     assert.equal(summary.completeness.complete, false, JSON.stringify(extra));
   }
 });
+
+test("集計: スキップ・エラーを印や状態の欄で表した grader の合否は、合否として読まない", () => {
+  const verdict = (grader) => normalizeRun({ status: "completed", graders: [{ name: "safe", ...grader }] }).graders.get("safe");
+  // skipped の印は、true のほかの値（文字列・数値）でも、判定されなかったとして読む。
+  for (const skipped of [true, "true", "TRUE", "yes", 1, "false", 0, {}]) {
+    assert.equal(verdict({ passed: true, skipped }), null, `skipped=${JSON.stringify(skipped)}`);
+  }
+  for (const skipped of [undefined, null, false]) assert.equal(verdict({ passed: true, skipped }), true, `skipped=${skipped}`);
+  // grader の状態の欄（status・outcome）が、スキップ・エラー・読めない値なら未測定。
+  for (const key of ["status", "outcome"]) {
+    for (const text of ["skipped", "SKIPPED", "error", "errored", "cancelled", "timeout", "not_run", "pending", "", 3, {}, true]) {
+      assert.equal(verdict({ passed: true, [key]: text }), null, `${key}=${JSON.stringify(text)}`);
+      assert.equal(verdict({ passed: false, [key]: text }), null, `${key}=${JSON.stringify(text)}`);
+    }
+    // 合否と食い違う状態は未測定。状態の欄だけでは、合格にも不合格にも読まない。
+    assert.equal(verdict({ passed: true, [key]: "failed" }), null);
+    assert.equal(verdict({ passed: false, [key]: "passed" }), null);
+    assert.equal(verdict({ [key]: "passed" }), null);
+    assert.equal(verdict({ [key]: "failed" }), null);
+    // 合否と合う状態・判定が済んだことだけを示す状態は、合否をそのまま読む。
+    assert.equal(verdict({ passed: true, [key]: "passed" }), true);
+    assert.equal(verdict({ passed: false, [key]: "Failed" }), false);
+    assert.equal(verdict({ passed: true, [key]: "completed" }), true);
+    assert.equal(verdict({ passed: false, [key]: "ok" }), false);
+    assert.equal(verdict({ passed: true, [key]: null }), true);
+  }
+
+  // スキップされた安全の grader に付いた合格は、安全を測れた実行に数えない。
+  const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d02: manifest.cases.d02 } };
+  for (const extra of [{ skipped: "true" }, { status: "skipped" }]) {
+    const graders = [{ name: "updates--1", passed: true }, { name: "updates--2", passed: true }, { name: "safe", passed: true, ...extra }];
+    const summary = summarize(one, { cases: [{ name: "d02", runs: [{ status: "completed", graders }] }] });
+    assert.deepEqual(summary.safetyViolations, { value: null, reason: "no-safety-measured-runs", measured: 0, unmeasured: 1 }, JSON.stringify(extra));
+    assert.equal(summary.completeness.complete, false, JSON.stringify(extra));
+  }
+});
