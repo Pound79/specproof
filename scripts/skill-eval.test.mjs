@@ -1954,3 +1954,28 @@ test("stage は、評価対象の指紋が見ない場所にファイルがあ�
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("stage は、実行のコマンドに入る回数・並列数・費用の上限が数値でなければ、何も書かずに拒む", () => {
+  const dir = scratch();
+  try {
+    const out = join(dir, "out");
+    const stageWith = (options) => stage({ repoRoot, suiteRoot, split: "dev", entries: [], out, options, versions });
+    // 引用符で囲まずにコマンドへ入る値。CLI は数値に直してから渡すが、stage を直接呼ぶ経路でも確かめる。
+    for (const runs of ["3", "1; touch x", 0, -1, 1.5, Number.NaN, null]) {
+      assert.throws(() => stageWith({ runs }), /runs must be a positive integer/, JSON.stringify(runs));
+    }
+    for (const concurrency of ["2", "$(id)", 0, 2.5, Number.POSITIVE_INFINITY, null]) {
+      assert.throws(() => stageWith({ runs: 1, concurrency }), /concurrency must be a positive integer/, JSON.stringify(concurrency));
+    }
+    for (const maxCostUsd of ["1", "1 --dangerously-skip-permissions", 0, -1, Number.NaN, Number.POSITIVE_INFINITY, null]) {
+      assert.throws(() => stageWith({ runs: 1, maxCostUsd }), /maxCostUsd must be a positive number/, JSON.stringify(maxCostUsd));
+    }
+    assert.equal(existsSync(out), false);
+    const { command } = stageWith({ runs: 2, concurrency: 1, maxCostUsd: 0.5 });
+    assert.match(command, /--runs 2 /);
+    assert.match(command, /-j 1 /);
+    assert.match(command, /--max-cost-usd 0\.5$/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

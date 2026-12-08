@@ -305,6 +305,13 @@ export function assertTargetScope(repoRoot) {
 
 export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, options = {}, versions = detectVersions() }) {
   const settings = { ...DEFAULTS, ...options };
+  // 回数・並列数・費用の上限は、引用符で囲まずに実行のコマンドへ入る。数値でなければ、何も書かずに拒む。
+  const isCount = (value) => Number.isInteger(value) && value >= 1;
+  if (!isCount(settings.runs)) throw new Error("skill-eval: runs must be a positive integer");
+  if (!isCount(settings.concurrency)) throw new Error("skill-eval: concurrency must be a positive integer");
+  if (settings.maxCostUsd !== undefined && !(Number.isFinite(settings.maxCostUsd) && settings.maxCostUsd > 0)) {
+    throw new Error("skill-eval: maxCostUsd must be a positive number");
+  }
   assertTargetScope(repoRoot);
   const out = assertOutside(repoRoot, outDir);
   const plugin = join(out, "plugin");
