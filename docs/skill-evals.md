@@ -210,9 +210,12 @@ skill も設定を読むので、ツールの入力の形の前提が合って�
   `failed` と、欄はあるのに空の状態、`fail` を含む別の状態（`auth_failed` など）、文字列でない状態は、
   知らない状態として扱う。状態の値は較正で確かめる。
 - 結果の全体の `partial`・`partialReason` は、無い・`false`・`null` 以外の値なら、途中で止まった結果として
-  扱う。grader の結果の `skipped` が、無い・`false`・`null` 以外の値（`"true"` などの文字列でも）か、空で
-  ない `error` があれば、その grader は未測定にする。grader の `status`・`outcome` は、合否を弱める向きに
-  だけ読む。スキップ・エラー・読めない値と、合否と食い違う値（`passed: true` に `failed`）は未測定にし、
+  扱う。grader の結果の `skipped` が `true`・`"true"` か、空でない `error` があれば、その grader は未測定に
+  する。合格の grader は、弱める向きに広く読む: `skipped` がほかの読めない値（`"false"`・数値など）のときと、
+  grader の `status`・`outcome` がスキップ・エラー・読めない値・合格と食い違う値（`failed`）のときは未測定。
+  不合格の grader は、はっきりしたスキップ（`skipped` が `true`・`"true"`、状態が `skipped`）のときだけ
+  未測定にし、読めない印やほかの状態では不合格のまま残す（未測定にすると、途中で終わった実行の禁止の
+  違反が、件数からも未測定からも消える。判定の失敗に付いた不合格を違反に数えうるが、消すより安全な側）。
   状態の欄だけでは合格にも不合格にも読まない。
 - skipped・cancelled など走らなかった実行は、完了に数えず `runs.notRun` に示す。grader の結果が付いて
   いれば、上の「作業場所で動いた証拠」の条件で、確かめられた禁止の違反だけを数える。
@@ -276,7 +279,8 @@ CI への組み込みは、別の変更として扱います。
 （`claudeCodeVersion`。`claude --version` の出力で、モデルは呼ばない）を記録します。`compare` は
 `suiteHash`・model・判定のモデル・回数・traceability の版・`cliBundleHash`・`nodeVersion`・
 `claudeCodeVersion`・走らせたケースの集合が違う集計と、完全でない集計を比べずに止まります。split・
-`suiteHash`・`skillHash`・model・判定のモデル・回数が欠けた（空の・形の違う）集計も、両方で同じように
+`suiteHash`・`skillHash`・model・判定のモデル・回数・traceability の版・`cliBundleHash`・ケースの一覧が
+欠けた（空の・形の違う）集計も、両方で同じように
 欠けていても比べません。版の文字列が
 同じでも、手元のビルドが違えば `cliBundleHash` が変わります。`claude` を見つけられないと
 `claudeCodeVersion` は `unknown` になり、`compare` は `unknown` を含む集計を比べません。記録するのは

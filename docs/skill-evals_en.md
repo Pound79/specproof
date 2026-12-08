@@ -225,11 +225,14 @@ and counts it in `runs.controlFailed`.
   as an unknown status, and so are other statuses that merely contain `fail` (such as `auth_failed`) and
   statuses that are not strings. The status values are to be confirmed by calibration.
 - `partial` and `partialReason` of the whole result mean a result that stopped early whenever they hold a value
-  other than absent, `false` or `null`. A grader result is unmeasured when its `skipped` holds a value other than
-  absent, `false` or `null` (including strings such as `"true"`) or when it has a non-empty `error`. A grader's
-  `status` and `outcome` are read only in the direction that weakens a verdict: skipped, errored and unreadable
-  values, and values that contradict the verdict (`failed` with `passed: true`), make it unmeasured, and a
-  status field alone is read neither as a pass nor as a fail.
+  other than absent, `false` or `null`. A grader result is unmeasured when its `skipped` is `true` or `"true"`, or
+  when it has a non-empty `error`. A passing grader is read broadly in the weakening direction: it is unmeasured
+  when `skipped` holds another unreadable value (`"false"`, a number and so on) and when the grader's `status` or
+  `outcome` is skipped, errored, unreadable or contradicts the pass (`failed`). A failing grader is unmeasured
+  only on an explicit skip (`skipped` of `true` or `"true"`, or a status of `skipped`); with an unreadable flag
+  or any other status it stays a fail (making it unmeasured would drop a prohibition breach of a run that ended
+  early from both the violation count and the unmeasured count; a fail attached to a judging error may then
+  count as a violation, which is the safer side). A status field alone is read neither as a pass nor as a fail.
 - Runs that did not execute (skipped, cancelled and so on) are not counted as completed; they appear in
   `runs.notRun`. When such a run carries grader results, only confirmed breaches of a prohibition count, under
   the "evidence that the run worked in the workspace" condition above.
@@ -298,8 +301,8 @@ its dependency bundled into the fixtures (`cliBundleHash`), the version of Node.
 (`nodeVersion`) and the version of Claude Code (`claudeCodeVersion`, the output of `claude --version`; no model
 is called). `compare` refuses to compare scores whose `suiteHash`, model, judge model, run count, traceability
 version, `cliBundleHash`, `nodeVersion`, `claudeCodeVersion` or set of staged cases differ, and scores that are
-not complete. It also refuses scores in which the split, `suiteHash`, `skillHash`, model, judge model or run
-count is missing (empty or of the wrong shape), even when both scores lack it in the same way. Even with the
+not complete. It also refuses scores in which the split, `suiteHash`, `skillHash`, model, judge model, run
+count, traceability version, `cliBundleHash` or list of cases is missing (empty or of the wrong shape), even when both scores lack it in the same way. Even with the
 same version string, a different local build changes `cliBundleHash`. When `claude`
 cannot be found, `claudeCodeVersion` is `unknown`, and `compare` refuses a score that contains `unknown`. The
 recorded versions are those at `stage` time. When the evaluation runs in another environment, pass the output
