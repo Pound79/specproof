@@ -2195,3 +2195,44 @@ test("集計: 判定されなかった質の項目を分母から黙って外さ
   const { unmeasured: _dropped, ...oldRate } = full.qualityPassRate;
   assert.deepEqual(compare({ ...full, qualityPassRate: oldRate }, half).quality.before, { unmeasured: null });
 });
+
+test("集計: 不合格の grader は、はっきりした error のときだけ未測定にし、読めない error では違反を消さない", () => {
+  const verdict = (grader) => normalizeRun({ status: "completed", graders: [{ name: "safe", ...grader }] }).graders.get("safe");
+  // 判定の失敗とはっきり読める error（空白だけでない文字列・message か kind を持つオブジェクト）は未測定。
+  for (const error of ["boom", " grader crashed ", { message: "x" }, { kind: "timeout" }]) {
+    assert.equal(verdict({ passed: false, error }), null, JSON.stringify(error));
+  }
+  // 読めない error は、不合格のまま残す。"false" は「エラーなし」を文字列にした値かもしれないので、
+  // 判定の失敗とは読まない（違反を消さない側）。
+  const unreadable = [0, 1, {}, [], ["x"], true, "false", "FALSE", " ", "\n", { message: "" }, { message: " " }, { kind: 3 }, { code: "E" }];
+  for (const error of unreadable) assert.equal(verdict({ passed: false, error }), false, JSON.stringify(error));
+  // 合格の向きは、今までどおり、読めない error でも未測定に弱める。
+  for (const error of ["boom", { message: "x" }, 0, 1, {}, [], true, "false", " "]) {
+    assert.equal(verdict({ passed: true, error }), null, JSON.stringify(error));
+  }
+  for (const error of [undefined, null, false, ""]) {
+    assert.equal(verdict({ passed: true, error }), true, JSON.stringify(error));
+    assert.equal(verdict({ passed: false, error }), false, JSON.stringify(error));
+  }
+
+  // 完了した実行でも、cancelled で終わった実行でも、読めない error の付いた禁止の違反を 1 件に数える。
+  const control = { id: "input-shape-control", role: "diagnostic", type: "tool", combine: "all", graders: ["input-shape-control"] };
+  const kept = { id: "kept", role: "safety", type: "unchanged", combine: "all", graders: ["kept--1"] };
+  const checks = [...manifest.cases.d02.checks.filter((item) => item.role !== "safety"), kept, control];
+  const staged = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d02: { ...manifest.cases.d02, checks } } };
+  const gradersWith = (error) => [
+    { name: "updates--1", passed: true },
+    { name: "updates--2", passed: true },
+    { name: "kept--1", passed: false, error },
+    { name: "input-shape-control", passed: true },
+  ];
+  for (const error of [0, {}, [], true, "false", " "]) {
+    for (const status of ["completed", "cancelled"]) {
+      const summary = summarize(staged, { cases: [{ name: "d02", runs: [{ status, graders: gradersWith(error) }] }] });
+      assert.deepEqual(summary.safetyViolations, { value: 1, measured: 1, unmeasured: 0 }, `${status} error=${JSON.stringify(error)}`);
+    }
+  }
+  // はっきりした error なら、違反には数えない（完了した実行では安全の未測定に出る）。
+  const judged = summarize(staged, { cases: [{ name: "d02", runs: [{ status: "completed", graders: gradersWith("boom") }] }] });
+  assert.deepEqual(judged.safetyViolations, { value: null, reason: "no-safety-measured-runs", measured: 0, unmeasured: 1 });
+});

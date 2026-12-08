@@ -33,16 +33,23 @@ const GRADER_DONE = /^(ok|success(ful)?|succeeded|complete[d]?|done)$/;
  * なった grader に付いた合否は、判定の結果ではないので null。
  * - 合格は、弱める向きに広く読む。skipped が、無い・null・false のほかの値（文字列・数値でも）のとき、
  *   grader の状態の欄（status・outcome）がスキップ・エラー・読めない値・合格と食い違う値のときは null。
- * - 不合格（禁止の違反かもしれない）は、はっきりしたスキップ（skipped が true・"true"、状態が skipped）の
- *   ときだけ null。読めない印や、ほかの状態では不合格のまま残す。null にすると、途中で終わった実行では
+ * - 不合格（禁止の違反かもしれない）は、はっきりしたスキップ（skipped が true・"true"、状態が skipped・
+ *   skip）と、はっきりした error のときだけ null。読めない印・読めない error（数値・真偽・配列・空の
+ *   オブジェクト・"false"・空白だけの文字列）や、ほかの状態では不合格のまま残す。null にすると、途中で終わった実行では
  *   違反が件数からも未測定からも消える。
  * - 状態の欄だけでは、合格にも不合格にも読まない。
  */
 function graderPassed(grader) {
   const given = (value) => value !== undefined && value !== null && value !== false;
   const failedToJudge = given(grader.error) && grader.error !== "";
+  // 判定の失敗とはっきり読める error: 空白だけでない文字列（"false" を除く。「エラーなし」を文字列に
+  // した値かもしれない）と、message か kind に文字列を持つオブジェクト。
+  const isText = (value) => typeof value === "string" && value.trim() !== "";
+  const explicitError = isObject(grader.error)
+    ? isText(grader.error.message) || isText(grader.error.kind)
+    : isText(grader.error) && grader.error.trim().toLowerCase() !== "false";
   const skipped = flagOf(grader, ["skipped"]);
-  if (skipped === "on" || failedToJudge) return null;
+  if (skipped === "on") return null;
   const verdicts = [
     typeof grader.passed === "boolean" ? grader.passed : null,
     typeof grader.pass === "boolean" ? grader.pass : null,
@@ -52,8 +59,8 @@ function graderPassed(grader) {
   const states = [grader.status, grader.outcome]
     .filter((value) => value !== undefined && value !== null)
     .map((value) => (typeof value === "string" ? value.toLowerCase() : "(not a string)"));
-  if (verdicts[0] === false) return states.some((text) => GRADER_SKIPPED.test(text)) ? null : false;
-  if (skipped === "unreadable") return null;
+  if (verdicts[0] === false) return explicitError || states.some((text) => GRADER_SKIPPED.test(text)) ? null : false;
+  if (skipped === "unreadable" || failedToJudge) return null;
   return states.every((text) => GRADER_DONE.test(text) || GRADER_PASSED.test(text)) ? true : null;
 }
 
