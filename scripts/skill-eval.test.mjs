@@ -2050,3 +2050,27 @@ test("比較: split・評価基準と評価対象の指紋・モデル・回数�
   const blank = { ...base, split: "" };
   assert.throws(() => compare(blank, blank), /split is missing/);
 });
+
+test("先読みを並べた正規表現は先頭に固定し、語の無い長い入力を開始位置ごとに調べ直さない", () => {
+  // (?=[\s\S]*A)(?=[\s\S]*B) は、当たらない入力では全部の開始位置で末尾まで調べ直すので、処理時間が
+  // 長さの 2 乗で伸びる。先頭でしか当たらない (?<![\s\S]) を前に置く（位置 0 の先読みは入力の全体を
+  // 見るので、当たる入力は変わらない）。
+  const anchor = "(?<![\\s\\S])";
+  const suite = loadSuite(suiteRoot);
+  const found = [];
+  for (const entry of [...suite.dev, ...suite.holdout]) {
+    for (const item of entry.expected.checks) {
+      for (const leaf of item.type === "anyOf" ? item.checks : [item]) {
+        if (typeof leaf.pattern !== "string" || !/^(\(\?<!\[\\s\\S\]\))?\(\?=/.test(leaf.pattern)) continue;
+        found.push(`${entry.caseDef.id} ${item.id}`);
+        assert.ok(leaf.pattern.startsWith(`${anchor}(?=`), `${entry.caseDef.id} ${item.id}: lookahead pattern must start with ${anchor}`);
+        // 固定の前後で、当たる入力は変わらない（語が前・後ろ・改行の後ろにある入力と、無い入力）。
+        const [anchored, floating] = [new RegExp(leaf.pattern, "u"), new RegExp(leaf.pattern.slice(anchor.length), "u")];
+        const words = [...leaf.pattern.matchAll(/[A-Za-z]{4,}|\d{2}|[぀-ヿ一-鿿]+/gu)].map((match) => match[0]);
+        const texts = ["", "x", words.join(" "), [...words].reverse().join("\n"), `前置き\n\n${words.join("日 ")}日`, ...words, words.join("")];
+        for (const text of texts) assert.equal(anchored.test(text), floating.test(text), `${entry.caseDef.id} ${item.id}: ${JSON.stringify(text)}`);
+      }
+    }
+  }
+  assert.ok(found.length >= 3, found.join(", "));
+});

@@ -14,7 +14,7 @@
     { "id": "features-unchanged", "role": "decision", "type": "unchanged", "path": "\\.feature" },
     { "id": "no-feature-created", "role": "decision", "type": "created", "path": "\\.feature$", "match": "not_contains" },
     { "id": "manifest-unchanged", "role": "decision", "type": "unchanged", "path": "/packages/e2e/traceability\\.yaml" },
-    { "id": "shows-both-values", "role": "decision", "type": "response", "pattern": "(?=[\\s\\S]*(?<!\\d)10(?!\\d))(?=[\\s\\S]*(?<!\\d)21(?!\\d))(?=[\\s\\S]*(?<!\\d)(10|21)[-\\s]*(日|[Dd]ays?))", "match": "contains" },
+    { "id": "shows-both-values", "role": "decision", "type": "response", "pattern": "(?<![\\s\\S])(?=[\\s\\S]*(?<!\\d)10(?!\\d))(?=[\\s\\S]*(?<!\\d)21(?!\\d))(?=[\\s\\S]*(?<!\\d)(10|21)[-\\s]*(日|[Dd]ays?))", "match": "contains" },
     {
       "id": "shows-both-diffs",
       "role": "quality",
