@@ -1979,3 +1979,17 @@ test("stage は、実行のコマンドに入る回数・並列数・費用の�
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("ケースの overlay は、ケースのディレクトリ直下の単純な名前だけを受ける", () => {
+  const [entry] = loadSplit(suiteRoot, "dev").filter((item) => item.caseDef.id === "d01");
+  const withOverlay = (overlay) => ({ ...entry.caseDef, setup: { ...entry.caseDef.setup, commits: [{ subject: "x", overlay }] } });
+  assert.doesNotThrow(() => validateCaseDef(withOverlay("c1"), "dev", entry.dir));
+  // "." はケースのディレクトリそのもの。expected.json（正解）ごと作業場所に写る。
+  for (const overlay of [".", "./c1", "c1/", "c1/.", "c1/../c1", "..", "", "C1", "/c1"]) {
+    assert.throws(() => validateCaseDef(withOverlay(overlay), "dev", entry.dir), /overlay/, JSON.stringify(overlay));
+    const asBase = { ...entry.caseDef, setup: { ...entry.caseDef.setup, base: [overlay] } };
+    assert.throws(() => validateCaseDef(asBase, "dev", entry.dir), /overlay/, JSON.stringify(overlay));
+    const asWorktree = { ...entry.caseDef, setup: { ...entry.caseDef.setup, worktree: [overlay] } };
+    assert.throws(() => validateCaseDef(asWorktree, "dev", entry.dir), /overlay/, JSON.stringify(overlay));
+  }
+});

@@ -197,7 +197,9 @@ export function validateCaseDef(caseDef, split, caseDir) {
     ...(caseDef.setup.worktree ?? []),
   ];
   for (const overlay of overlays) {
-    check(isText(overlay) && !overlay.includes(".."), `${where}: overlay ${overlay}`);
+    // ケースのディレクトリ直下の単純な名前だけ。"." や "./x" は、expected.json（正解）のあるケースの
+    // ディレクトリそのものや、その外を指せる。
+    check(isText(overlay) && SAFE_NAME.test(overlay), `${where}: overlay ${overlay}`);
     check(isDirectory(join(caseDir, overlay)), `${where}: overlay ${overlay} is not a directory`);
   }
   for (const commit of caseDef.setup.commits ?? []) check(isText(commit.subject), `${where}: commit subject`);
