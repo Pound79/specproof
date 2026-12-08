@@ -1993,3 +1993,34 @@ test("ケースの overlay は、ケースのディレクトリ直下の単純�
     assert.throws(() => validateCaseDef(asWorktree, "dev", entry.dir), /overlay/, JSON.stringify(overlay));
   }
 });
+
+test("stage は、変更を禁じる項目が守るファイルが空なら拒む", () => {
+  const dir = scratch();
+  try {
+    // 無いファイルが空として読まれるなら、空のファイルの unchanged は、そのファイルを消した実行でも
+    // 合格する（未較正）。空のファイルを守る項目は配置しない。変えるなら docs/skill-evals.md も直す。
+    const [entry] = loadSplit(suiteRoot, "dev").filter((item) => item.caseDef.id === "d01");
+    const caseDir = join(dir, "case");
+    cpSync(entry.dir, caseDir, { recursive: true });
+    mkdirSync(join(caseDir, "extra", "notes"), { recursive: true });
+    const withFile = (content) => {
+      writeFileSync(join(caseDir, "extra", "notes", "memo.txt"), content);
+      const kept = { id: "memo-kept", role: "decision", type: "unchanged", path: "/notes/memo\\.txt" };
+      return [
+        {
+          ...entry,
+          dir: caseDir,
+          caseDef: { ...entry.caseDef, setup: { ...entry.caseDef.setup, worktree: ["extra"] } },
+          expected: { ...entry.expected, checks: [...entry.expected.checks.filter((item) => item.type !== "unchanged"), kept] },
+        },
+      ];
+    };
+    assert.throws(
+      () => stage({ repoRoot, suiteRoot, split: "dev", entries: withFile(""), out: join(dir, "a"), options: { runs: 1 }, versions }),
+      /d01: unchanged cannot protect an empty file: notes\/memo\.txt/,
+    );
+    assert.doesNotThrow(() => stage({ repoRoot, suiteRoot, split: "dev", entries: withFile("x\n"), out: join(dir, "b"), options: { runs: 1 }, versions }));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

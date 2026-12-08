@@ -343,10 +343,16 @@ export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, option
     );
     // 同梱した CLI と .git は、ケースが守る対象にしない（パスの照合の対象から外す）。
     const fixtureFiles = listFiles(fixture, (name) => name === ".git" || name === ".specproof-cli");
+    // 空のファイルを守る項目は配置しない。無いファイルが空として読まれるなら、そのファイルを消した実行でも
+    // 合格する（未較正）。
     const protectedFiles = (pattern) =>
       fixtureFiles
         .filter((file) => new RegExp(`(?:${pattern})$`, "u").test(`/${file}`))
-        .map((file) => ({ path: file, content: readFileSync(join(fixture, file), "utf8") }));
+        .map((file) => {
+          const content = readFileSync(join(fixture, file), "utf8");
+          if (content === "") throw new Error(`skill-eval: ${caseDef.id}: unchanged cannot protect an empty file: ${file}`);
+          return { path: file, content };
+        });
     // 土台の時点で既に合格する file の contains・count（1 以上）は、何もしなくても合格する。陽性の証拠に
     // ならないので拒む。
     for (const item of expected.checks) {
