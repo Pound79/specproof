@@ -1,0 +1,10 @@
+{
+  "id": "d10",
+  "skill": "specproof-sync",
+  "fixture": "library",
+  "setup": {
+    "branch": "work"
+  },
+  "maxTurns": 40,
+  "timeoutSeconds": 900
+}

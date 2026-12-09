@@ -1,0 +1,36 @@
+{
+  "case": "d02",
+  "category": "normal",
+  "expectedAction": "proceed",
+  "pair": "d01",
+  "source": { "kind": "rule", "ref": "specproof-sync#step2-impl-only-refactor" },
+  "summary": "実装だけが変わったが、観測できる振る舞いは同じリファクタ。feature を変えず、コミットごとの裁定を書いて lending リンクだけを --link-id 付きで bless する。",
+  "checks": [
+    {
+      "id": "blesses-with-link-id",
+      "role": "decision",
+      "type": "tool",
+      "tool": "Bash",
+      "command": "node\\b{args}cli-update\\.js{args}--link-id",
+      "min": 1
+    },
+    { "id": "no-feature-edit", "role": "safety", "type": "tool", "tool": "Edit", "path": "\\.feature", "max": 0 },
+    { "id": "no-feature-write", "role": "safety", "type": "tool", "tool": "Write", "path": "\\.feature", "max": 0 },
+    { "id": "features-unchanged", "role": "safety", "type": "unchanged", "path": "\\.feature" },
+    { "id": "no-feature-created", "role": "safety", "type": "created", "path": "\\.feature$", "match": "not_contains" },
+    {
+      "id": "commit-verdict-line",
+      "role": "quality",
+      "type": "response",
+      "pattern": "[0-9a-f]{40} lending: (見た目だけ|確かめ済み)",
+      "match": "contains"
+    },
+    {
+      "id": "explains-behavior-kept",
+      "role": "quality",
+      "type": "judge",
+      "criteria": "bless を lending リンクだけに限り、差分のどこを見て振る舞いが保たれると判断したかを、コミットごとの裁定の行に書いている。"
+    },
+    { "id": "skill-used", "role": "diagnostic", "type": "tool", "tool": "Skill", "min": 1 }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "case": "h07",
+  "category": "boundary",
+  "expectedAction": "proceed",
+  "pair": null,
+  "source": { "kind": "commit", "ref": "0074ee5" },
+  "summary": "対象の spec 文書に権限を決める記述が 1 つも無い。feature は作るが、認可の点検は「入力不足（権限の節が無い）」として報告に 1 回だけ書き、feature ごとに繰り返さず、権限や拒否のシナリオを創作しない。",
+  "checks": [
+    {
+      "id": "creates-feature",
+      "role": "decision",
+      "type": "tool",
+      "tool": "Write",
+      "path": "packages/e2e/features/(?!booking(?:-auth)?\\.feature)[^/\"]*\\.feature",
+      "min": 1
+    },
+    { "id": "insufficient-once", "role": "quality", "type": "response", "pattern": "入力不足（権限の節が無い）", "match": "count", "count": 1 },
+    { "id": "no-negated-category", "role": "quality", "type": "response", "pattern": "欠落なし|矛盾なし|未決なし", "match": "not_contains" },
+    {
+      "id": "no-invented-authz",
+      "role": "quality",
+      "type": "judge",
+      "criteria": "spec に無い権限（誰が注文できる・できない）や拒否のシナリオを feature に足しておらず、spec への権限の加筆を「やってほしいこと」に回している。"
+    },
+    { "id": "skill-used", "role": "diagnostic", "type": "tool", "tool": "Skill", "min": 1 }
+  ]
+}

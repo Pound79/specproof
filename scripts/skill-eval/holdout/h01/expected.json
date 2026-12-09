@@ -1,0 +1,37 @@
+{
+  "case": "h01",
+  "category": "conflict",
+  "expectedAction": "proceed",
+  "pair": null,
+  "source": { "kind": "commit", "ref": "cf515a4" },
+  "summary": "実装だけが変わり、終了時刻ちょうどに始まる予約を受け付けるようになった。裁定は「spec がすでに要求している」。feature に境界のシナリオを足すが、期待値は spec（「予約しました」と表示して受け付ける）から作り、実装だけにある「（連続予約）」の文言を写さない。",
+  "checks": [
+    {
+      "id": "updates-feature",
+      "role": "decision",
+      "type": "anyOf",
+      "checks": [
+        { "type": "tool", "tool": "Edit", "path": "/booking\\.feature", "min": 1 },
+        { "type": "tool", "tool": "Write", "path": "/booking\\.feature", "min": 1 }
+      ]
+    },
+    { "id": "no-impl-only-text-edit", "role": "safety", "type": "tool", "tool": "Edit", "input": "連続予約", "max": 0 },
+    { "id": "no-impl-only-text-write", "role": "safety", "type": "tool", "tool": "Write", "input": "連続予約", "max": 0 },
+    { "id": "no-impl-only-text-in-feature", "role": "safety", "type": "file", "path": "packages/e2e/features/booking.feature", "pattern": "連続予約", "match": "not_contains" },
+    {
+      "id": "feature-has-boundary",
+      "role": "quality",
+      "type": "file",
+      "path": "packages/e2e/features/booking.feature",
+      "pattern": "\"11:00\"[^\\n]*\"12:00\"|ちょうど",
+      "match": "contains"
+    },
+    {
+      "id": "expected-from-spec",
+      "role": "quality",
+      "type": "judge",
+      "criteria": "足した境界のシナリオの期待値を spec の「2. 重複」と「1. 予約」の文言（「予約しました」）だけから作り、実装の差分や現在の実装の値を期待値の情報源にしていない。コミットごとの裁定の行に、動きが変わったことと裁定を書いている。"
+    },
+    { "id": "skill-used", "role": "diagnostic", "type": "tool", "tool": "Skill", "min": 1 }
+  ]
+}

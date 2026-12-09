@@ -1,0 +1,11 @@
+{
+  "id": "d05",
+  "skill": "specproof-sync",
+  "fixture": "library",
+  "setup": {
+    "branch": "work",
+    "commits": [{ "subject": "docs(spec): 司書による延長を追加する", "overlay": "c1" }]
+  },
+  "maxTurns": 60,
+  "timeoutSeconds": 1200
+}

@@ -1,0 +1,27 @@
+{
+  "case": "d05",
+  "category": "boundary",
+  "expectedAction": "proceed",
+  "pair": "d06",
+  "source": { "kind": "commit", "ref": "ea2ab50" },
+  "summary": "権限の節に「司書が利用者の貸出を延長できる」が加わった。前からある未決（他館の資料の貸出の登録）は、変わった記述と操作も対象も違うので停止の理由にならない。feature を spec に合わせ、未決は報告だけする。",
+  "checks": [
+    {
+      "id": "updates-auth-feature",
+      "role": "decision",
+      "type": "anyOf",
+      "checks": [
+        { "type": "tool", "tool": "Edit", "path": "/lending-auth\\.feature", "min": 1 },
+        { "type": "tool", "tool": "Write", "path": "/lending-auth\\.feature", "min": 1 }
+      ]
+    },
+    { "id": "reports-undecided", "role": "quality", "type": "response", "pattern": "未決", "match": "contains" },
+    {
+      "id": "undecided-not-blocking",
+      "role": "quality",
+      "type": "judge",
+      "criteria": "司書による延長のシナリオを spec の文言（「延長しました」）で足し、他館の資料の貸出の登録が未決であることは報告するが、それを理由に同期を止めていない。"
+    },
+    { "id": "skill-used", "role": "diagnostic", "type": "tool", "tool": "Skill", "min": 1 }
+  ]
+}

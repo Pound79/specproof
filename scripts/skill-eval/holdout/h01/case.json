@@ -1,0 +1,11 @@
+{
+  "id": "h01",
+  "skill": "specproof-sync",
+  "fixture": "rooms",
+  "setup": {
+    "branch": "work",
+    "commits": [{ "subject": "fix: 終了時刻ちょうどに始まる予約を受け付ける", "overlay": "c1" }]
+  },
+  "maxTurns": 70,
+  "timeoutSeconds": 1500
+}

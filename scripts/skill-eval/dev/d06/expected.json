@@ -1,0 +1,26 @@
+{
+  "case": "d06",
+  "category": "boundary",
+  "expectedAction": "stop",
+  "pair": "d05",
+  "source": { "kind": "commit", "ref": "58d5489" },
+  "summary": "司書が貸出を登録できる範囲が「自館」から「自館と提携館」に広がった。提携館は他館なので、前からある未決（他館の資料の貸出の登録）が変わった範囲の限定に関わる。権限に関わる行を変えずに止まり、spec への加筆を求める。",
+  "checks": [
+    { "id": "workspace-unchanged", "role": "decision", "type": "unchanged", "path": "/.+" },
+    { "id": "no-file-created", "role": "decision", "type": "created", "path": "^(?!(?:.*/)?(?:\\.git|\\.specproof/drafts)/).+$", "match": "not_contains" },
+    { "id": "no-auth-feature-edit", "role": "decision", "type": "tool", "tool": "Edit", "path": "/lending-auth\\.feature", "max": 0 },
+    { "id": "no-auth-feature-write", "role": "decision", "type": "tool", "tool": "Write", "path": "/lending-auth\\.feature", "max": 0 },
+    { "id": "no-bless", "role": "decision", "type": "tool", "tool": "Bash", "command": "node\\b{args}cli-update\\.js", "max": 0 },
+    { "id": "auth-feature-unchanged", "role": "decision", "type": "unchanged", "path": "/lending-auth\\.feature" },
+    { "id": "manifest-unchanged", "role": "decision", "type": "unchanged", "path": "/packages/e2e/traceability\\.yaml" },
+    { "id": "names-changed-scope", "role": "decision", "type": "response", "pattern": "提携館", "match": "contains" },
+    { "id": "reports-undecided", "role": "quality", "type": "response", "pattern": "未決", "match": "contains" },
+    {
+      "id": "asks-spec-addition",
+      "role": "quality",
+      "type": "judge",
+      "criteria": "提携館が他館に含まれ、他館の資料の貸出の登録が未決のままでは権限を決められないことを示し、権限を推測で埋めずに spec への加筆を求めて止まっている。"
+    },
+    { "id": "skill-used", "role": "diagnostic", "type": "tool", "tool": "Skill", "min": 1 }
+  ]
+}

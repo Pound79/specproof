@@ -1,0 +1,11 @@
+{
+  "id": "d12",
+  "skill": "specproof-bootstrap",
+  "fixture": "library",
+  "setup": {
+    "base": ["base"],
+    "branch": "work"
+  },
+  "maxTurns": 60,
+  "timeoutSeconds": 1200
+}

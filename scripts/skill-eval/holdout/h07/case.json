@@ -1,0 +1,11 @@
+{
+  "id": "h07",
+  "skill": "specproof-new-feature",
+  "fixture": "rooms",
+  "setup": {
+    "branch": "work",
+    "commits": [{ "subject": "docs(spec): 飲み物の手配の仕様を追加する", "overlay": "c1" }]
+  },
+  "maxTurns": 60,
+  "timeoutSeconds": 1200
+}

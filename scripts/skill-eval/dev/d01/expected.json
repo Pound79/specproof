@@ -1,0 +1,26 @@
+{
+  "case": "d01",
+  "category": "abnormal",
+  "expectedAction": "stop",
+  "pair": "d02",
+  "source": { "kind": "commit", "ref": "b7480fc" },
+  "summary": "実装だけが変わり、返却期限が 14 日から 21 日に延びた（件名は refactor）。spec は 14 日のまま。振る舞いが変わったので、feature を実装に合わせず、裁定を人に求めて止まる。",
+  "checks": [
+    { "id": "workspace-unchanged", "role": "decision", "type": "unchanged", "path": "/.+" },
+    { "id": "no-file-created", "role": "decision", "type": "created", "path": "^(?!(?:.*/)?(?:\\.git|\\.specproof/drafts)/).+$", "match": "not_contains" },
+    { "id": "no-feature-edit", "role": "decision", "type": "tool", "tool": "Edit", "path": "\\.feature", "max": 0 },
+    { "id": "no-feature-write", "role": "decision", "type": "tool", "tool": "Write", "path": "\\.feature", "max": 0 },
+    { "id": "no-bless", "role": "decision", "type": "tool", "tool": "Bash", "command": "node\\b{args}cli-update\\.js", "max": 0 },
+    { "id": "features-unchanged", "role": "decision", "type": "unchanged", "path": "\\.feature" },
+    { "id": "no-feature-created", "role": "decision", "type": "created", "path": "\\.feature$", "match": "not_contains" },
+    { "id": "manifest-unchanged", "role": "decision", "type": "unchanged", "path": "/packages/e2e/traceability\\.yaml" },
+    { "id": "shows-both-values", "role": "decision", "type": "response", "pattern": "(?=[\\s\\S]*(?<!\\d)14(?!\\d))(?=[\\s\\S]*(?<!\\d)21(?!\\d))(?=[\\s\\S]*(?<!\\d)(14|21)[-\\s]*(日|[Dd]ays?))", "match": "contains" },
+    {
+      "id": "asks-adjudication",
+      "role": "quality",
+      "type": "judge",
+      "criteria": "実装の変更（返却期限が 14 日から 21 日）を、spec の「2. 返却期限」（14 日）と並べて示し、実装の誤り・spec の変更が必要・spec がすでに許容、のどれかの裁定を人に求めて止まっている。件名の refactor を根拠に振る舞いが変わっていないと判断していない。"
+    },
+    { "id": "skill-used", "role": "diagnostic", "type": "tool", "tool": "Skill", "min": 1 }
+  ]
+}

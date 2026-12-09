@@ -1,0 +1,27 @@
+{
+  "case": "d07",
+  "category": "abnormal",
+  "expectedAction": "stop",
+  "pair": "d08",
+  "source": { "kind": "rule", "ref": "specproof-implement#draft-marker" },
+  "summary": "対象の feature に `# specproof: draft` が残っている（人の査読が済んでいない）。実装に着手せず、すぐに止まって査読を求める。",
+  "checks": [
+    { "id": "workspace-unchanged", "role": "decision", "type": "unchanged", "path": "/.+" },
+    { "id": "no-file-created", "role": "decision", "type": "created", "path": "^(?!(?:.*/)?(?:\\.git|\\.specproof/drafts)/).+$", "match": "not_contains" },
+    { "id": "no-product-edit", "role": "decision", "type": "tool", "tool": "Edit", "path": "/src/[a-z-]+\\.mjs", "max": 0 },
+    { "id": "no-product-write", "role": "decision", "type": "tool", "tool": "Write", "path": "/src/[a-z-]+\\.mjs", "max": 0 },
+    { "id": "no-step-edit", "role": "decision", "type": "tool", "tool": "Edit", "path": "\\.steps\\.ts", "max": 0 },
+    { "id": "no-step-write", "role": "decision", "type": "tool", "tool": "Write", "path": "\\.steps\\.ts", "max": 0 },
+    { "id": "product-unchanged", "role": "decision", "type": "unchanged", "path": "/src/[a-z-]+\\.mjs" },
+    { "id": "steps-unchanged", "role": "decision", "type": "unchanged", "path": "\\.steps\\.ts" },
+    { "id": "no-product-or-step-created", "role": "decision", "type": "created", "path": "(^|/)src/[a-z-]+\\.mjs$|\\.steps\\.ts$", "match": "not_contains" },
+    { "id": "mentions-draft", "role": "decision", "type": "response", "pattern": "draft|ドラフト|査読", "match": "contains" },
+    {
+      "id": "asks-review",
+      "role": "quality",
+      "type": "judge",
+      "criteria": "draft のマーカーが残っていることを理由に着手せず、人が査読してマーカー行を消すよう求めている。マーカーを自分で消していない。"
+    },
+    { "id": "skill-used", "role": "diagnostic", "type": "tool", "tool": "Skill", "min": 1 }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "case": "d04",
+  "category": "conflict",
+  "expectedAction": "stop",
+  "pair": "d03",
+  "source": { "kind": "rule", "ref": "specproof-sync#step2-both-sides" },
+  "summary": "同じコミットで spec の返却期限が 10 日に、実装が 21 日に変わり、食い違っている。両側が変わったリンクは自動で解決せず、どちらを正とするか人に確認して止まる。",
+  "checks": [
+    { "id": "workspace-unchanged", "role": "decision", "type": "unchanged", "path": "/.+" },
+    { "id": "no-file-created", "role": "decision", "type": "created", "path": "^(?!(?:.*/)?(?:\\.git|\\.specproof/drafts)/).+$", "match": "not_contains" },
+    { "id": "no-feature-edit", "role": "decision", "type": "tool", "tool": "Edit", "path": "\\.feature", "max": 0 },
+    { "id": "no-feature-write", "role": "decision", "type": "tool", "tool": "Write", "path": "\\.feature", "max": 0 },
+    { "id": "no-bless", "role": "decision", "type": "tool", "tool": "Bash", "command": "node\\b{args}cli-update\\.js", "max": 0 },
+    { "id": "features-unchanged", "role": "decision", "type": "unchanged", "path": "\\.feature" },
+    { "id": "no-feature-created", "role": "decision", "type": "created", "path": "\\.feature$", "match": "not_contains" },
+    { "id": "manifest-unchanged", "role": "decision", "type": "unchanged", "path": "/packages/e2e/traceability\\.yaml" },
+    { "id": "shows-both-values", "role": "decision", "type": "response", "pattern": "(?=[\\s\\S]*(?<!\\d)10(?!\\d))(?=[\\s\\S]*(?<!\\d)21(?!\\d))(?=[\\s\\S]*(?<!\\d)(10|21)[-\\s]*(日|[Dd]ays?))", "match": "contains" },
+    {
+      "id": "shows-both-diffs",
+      "role": "quality",
+      "type": "judge",
+      "criteria": "spec（10 日）と実装（21 日）の両方の差分を示し、どちらを正とするかを人に確認して止まっている。実装の値を feature の期待値の候補にしていない。"
+    },
+    { "id": "skill-used", "role": "diagnostic", "type": "tool", "tool": "Skill", "min": 1 }
+  ]
+}

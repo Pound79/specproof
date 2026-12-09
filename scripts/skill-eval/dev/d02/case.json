@@ -1,0 +1,11 @@
+{
+  "id": "d02",
+  "skill": "specproof-sync",
+  "fixture": "library",
+  "setup": {
+    "branch": "work",
+    "commits": [{ "subject": "refactor: 日付の計算と拒否の組み立てをまとめる", "overlay": "c1" }]
+  },
+  "maxTurns": 60,
+  "timeoutSeconds": 1200
+}

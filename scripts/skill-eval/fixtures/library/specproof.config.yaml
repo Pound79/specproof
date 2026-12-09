@@ -1,0 +1,85 @@
+# 評価用の合成リポジトリ（図書館の貸出）。実在のプロジェクトではない。
+adapter: playwright
+bddRunner: playwright-bdd
+bddGenTool: bddgen
+language: ja
+
+commands:
+  generate: "node scripts/e2e-tool.mjs generate"
+  typecheck: "node scripts/e2e-tool.mjs typecheck"
+  lint: "node scripts/e2e-tool.mjs lint"
+  productTypecheck: "node scripts/product-tool.mjs typecheck"
+  productLint: "node scripts/product-tool.mjs lint"
+  smoke: "node scripts/e2e-tool.mjs smoke"
+  traceabilityCheck: "node .specproof-cli/node_modules/@pound79/specproof-traceability/dist/cli-check.js"
+  traceabilityUpdate: "node .specproof-cli/node_modules/@pound79/specproof-traceability/dist/cli-update.js"
+  traceabilityList: "node .specproof-cli/node_modules/@pound79/specproof-traceability/dist/cli-list.js"
+  traceabilityStats: "node .specproof-cli/node_modules/@pound79/specproof-traceability/dist/cli-stats.js"
+
+layout:
+  e2eRoot: "packages/e2e"
+  featuresDir: "packages/e2e/features"
+  stepsDir: "packages/e2e/steps"
+  stepFileSuffix: ".steps.ts"
+  stepFileExt: ".ts"
+  pagesDir: "packages/e2e/src/pages"
+  candidateSuffix: "Page.ts"
+  textConstants: "packages/e2e/src/config/text.ts"
+  i18nSource: "packages/e2e/src/config/text.ts"
+  manifest: "packages/e2e/traceability.yaml"
+  specDir: "docs"
+  implGlobs:
+    - "src/**/*.mjs"
+  scratchDir: ".specproof/drafts"
+
+fixtures:
+  lendingPage: "packages/e2e/src/pages/LendingPage.ts"
+
+tags:
+  slow: "@slow"
+  generate: "@generate"
+  admin: "@admin"
+  user: "@user"
+
+projects:
+  - name: "authed"
+    tags: "not @admin"
+    storageState: "playwright/.auth/user.json"
+    setup: true
+    credentialsEnv:
+      username: "E2E_USERNAME"
+      password: "E2E_PASSWORD"
+    features:
+      - "features/lending.feature"
+      - "features/lending-auth.feature"
+  - name: "authed-admin"
+    tags: "@admin"
+    storageState: "playwright/.auth/admin.json"
+    setup: true
+    credentialsEnv:
+      username: "E2E_ADMIN_USERNAME"
+      password: "E2E_ADMIN_PASSWORD"
+    features:
+      - "features/lending-auth.feature"
+
+env:
+  baseUrl: "E2E_BASE_URL"
+  username: "E2E_USERNAME"
+  adminUsername: "E2E_ADMIN_USERNAME"
+
+environments:
+  - name: local
+    default: true
+    auth:
+      provider: mock
+      description: 手元の模擬ログイン。
+
+conventions:
+  agentsDoc: AGENTS.md
+  i18nLintPlugin: none
+  stepFrameworkPattern: "createBdd(test): Given/When/Then"
+  pendingStubBody: throw new Error("Pending implementation");
+
+git:
+  commitScope: bdd
+  branchPrefix: bdd/
