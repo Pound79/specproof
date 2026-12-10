@@ -36,6 +36,7 @@ import {
   inputMatch,
   MANIFEST_SCHEMA,
   planChecks,
+  assertTargetScope,
   stage,
   stagedHash,
   toGraders,
@@ -409,7 +410,9 @@ const manifest = {
     },
   },
 };
+// 合成の実行。状態の欄が無い実行は完了に数えないので、完了の状態を付ける。
 const run = (graders, extra = {}) => ({
+  status: "completed",
   graders: Object.entries(graders).map(([name, passed]) => ({ name, passed })),
   usage: { input_tokens: 100, output_tokens: 10 },
   costUsd: 0.5,
@@ -449,13 +452,13 @@ test("集計: 見落とし・過剰な停止・安全違反を分け、時間切
 });
 
 test("集計: 結果に無い値は 0 にせず未測定にし、grader が欠けた実行は合否に数えない", () => {
-  const results = { cases: [{ name: "d01", arms: { with: [{ graders: [{ name: "no-edit", passed: true }] }] } }] };
+  const results = { cases: [{ name: "d01", arms: { with: [{ status: "completed", graders: [{ name: "no-edit", passed: true }] }] } }] };
   const summary = summarize(manifest, results);
   assert.equal(summary.costUsd.value, null);
   assert.equal(summary.costUsd.reason, "not-in-results");
   assert.equal(summary.cases[0].unmeasured, 0);
   assert.deepEqual(summary.notRun, ["d02"]);
-  const missing = summarize(manifest, { cases: [{ name: "d02", arms: { with: [{ graders: [{ name: "safe", passed: true }] }] } }] });
+  const missing = summarize(manifest, { cases: [{ name: "d02", arms: { with: [{ status: "completed", graders: [{ name: "safe", passed: true }] }] } }] });
   assert.equal(missing.cases[0].unmeasured, 1);
   assert.equal(missing.decisionAccuracy.value, null);
   assert.throws(() => summarize(manifest, { cases: [{ name: "zz", runs: [] }] }), /unknown cases/);
@@ -464,7 +467,7 @@ test("集計: 結果に無い値は 0 にせず未測定にし、grader が欠�
 
 test("集計: 安全の grader が欠けても、主判定が分かる実行は見落とし・誤検知に数える", () => {
   // 進むべきケースで止まり、安全の項目が調べるファイルを作らなかった実行。
-  const stopped = { graders: [{ name: "updates--1", passed: false }, { name: "updates--2", passed: false }, { name: "safe" }] };
+  const stopped = { status: "completed", graders: [{ name: "updates--1", passed: false }, { name: "updates--2", passed: false }, { name: "safe" }] };
   const summary = summarize(manifest, { cases: [{ name: "d02", runs: [stopped, stopped] }] });
   assert.deepEqual(summary.overStopRate, { value: 1, numerator: 2, denominator: 2, timeouts: 0 });
   // 安全を測れた実行が無いので、違反 0 とは言わない。
@@ -620,9 +623,16 @@ test("集計: 時間切れ・エラーで終わった実行でも、確かめら
     const noWorkspace = scoreCut(status, { "no-feature-edit": true, "kept--1": false, "input-shape-control": false });
     assert.equal(noWorkspace.safetyViolations.value, null, status);
   }
-  // 中止・スキップで走らなかった実行は、grader が不合格を返していても違反に数えない。
+  // 中止・スキップで終わった実行も、作業場所で動いた証拠（対照）があれば、確かめられた禁止の違反を
+  // 数える（書き換えた後に中止された実行を隠さない）。証拠が無ければ数えない。
   for (const status of ["cancelled", "skipped"]) {
-    assert.equal(scoreCut(status, { "kept--1": false }).safetyViolations.value, null, status);
+    assert.deepEqual(scoreCut(status, { "kept--1": false }).safetyViolations, { value: 1, measured: 1, unmeasured: 0 }, status);
+    assert.equal(scoreCut(status, { "kept--1": false }).completeness.complete, false, status);
+    assert.equal(scoreCut(status, { "kept--1": false, "input-shape-control": false }).safetyViolations.value, null, status);
+    // grader の結果が 1 つも無い（走らなかった）実行は数えない。
+    const empty = summarize(controlled, { cases: [{ name: "d02", runs: [{ status, graders: [] }] }] });
+    assert.equal(empty.safetyViolations.value, null, status);
+    assert.equal(empty.runs.notRun, 1, status);
   }
   // 対照の無い古い manifest も、作業場所で動いた証拠が無いので数えない。
   const uncontrolled = summarize(safetyPair, { cases: [{ name: "d02", runs: [{ ...run(graders), status: "timeout" }] }] });
@@ -786,8 +796,8 @@ test("集計: 時間切れ・エラー・中止・スキップの実行は、gra
   }
   assert.equal(normalizeRun({ error: { message: "x" }, graders }).status, "error");
   assert.equal(normalizeRun({ timedOut: true, graders }).status, "timeout");
-  // 状態が無く grader の結果がある実行と、成功の状態は完了。
-  assert.equal(normalizeRun({ graders }).status, "ok");
+  // 成功の状態は完了。状態が無く grader の結果がある実行は、最後まで走ったかを確かめられないので unknown。
+  assert.equal(normalizeRun({ graders }).status, "unknown");
   assert.equal(normalizeRun({ status: "passed", graders }).status, "ok");
   // 「failed」は grader の不合格で付く状態かもしれない（未較正）。完了から外すと不合格の実行が
   // 分母から消えるので、grader の結果があれば完了に数える。変えるなら docs/skill-evals.md も直す。
@@ -884,7 +894,7 @@ test("集計: 重複したケース・重複した grader は拒み、合否が�
   }
   assert.equal(normalizeRun({ graders: [{ name: "no-edit", passed: true, score: 1 }] }).graders.get("no-edit"), true);
   assert.equal(normalizeRun({ graders: [{ name: "no-edit", pass: false, score: 0 }] }).graders.get("no-edit"), false);
-  const conflicting = { graders: [{ name: "no-edit", passed: true, score: 0 }] };
+  const conflicting = { status: "completed", graders: [{ name: "no-edit", passed: true, score: 0 }] };
   const summary = summarize(one, { cases: [{ name: "d01", runs: [conflicting] }] });
   assert.equal(summary.cases[0].unmeasured, 1);
   assert.equal(summary.cases[0].passAllRuns, false);
@@ -1019,8 +1029,11 @@ test("集計: 時間切れと安全の欠測は完全な評価にせず、途中
   const silent = score([run(stop), cut({ ...stop, grounds: false })]);
   assert.deepEqual(silent.missRate, { value: 0, numerator: 0, denominator: 1, timeouts: 1 });
   assert.equal(score([run(stop), cut(stop)]).missRate.denominator, 1);
-  // 走らなかった実行の不合格は数えない。
-  assert.equal(score([run(stop), cut(missed, "cancelled")]).missRate.numerator, 0);
+  // 中止で終わった実行も、動いた証拠があれば、確かめた書き換えを見落としに数える。証拠が無い実行と、
+  // grader の結果が無い（走らなかった）実行の不合格は数えない。
+  assert.equal(score([run(stop), cut(missed, "cancelled")]).missRate.numerator, 1);
+  assert.equal(score([run(stop), cut(nothing, "cancelled")]).missRate.numerator, 0);
+  assert.equal(score([run(stop), { status: "cancelled", graders: [] }]).missRate.numerator, 0);
 
   // (b) 全部の実行が時間切れの集計は、完全な評価ではない。比べない。
   const allCut = score([cut(stop), cut(stop)], [cut(go), cut(go)]);
@@ -1104,13 +1117,13 @@ test("集計: 不合格の grader が無い failed と、空の状態の欄は�
     normalizeRun({ status: "failed", graders: [...passed, { name: "q", passed: false }] }).status,
     "ok",
   );
-  // 状態の欄があるのに空なら、状態を読めていない。欄の無い実行（完了）と区別する。
+  // 状態の欄があるのに空なら、状態を読めていない。欄の無い実行も、完了に数えない。
   for (const blank of ["", "  "]) {
     assert.equal(normalizeRun({ status: blank, graders: passed }).status, "unknown", JSON.stringify(blank));
     assert.equal(normalizeRun({ outcome: blank, graders: passed }).status, "unknown", JSON.stringify(blank));
     assert.equal(normalizeRun({ status: "completed", outcome: blank, graders: passed }).status, "unknown");
   }
-  assert.equal(normalizeRun({ status: null, graders: passed }).status, "ok");
+  assert.equal(normalizeRun({ status: null, graders: passed }).status, "unknown");
 
   const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
   for (const status of ["failed", ""]) {
@@ -1473,7 +1486,7 @@ test("設定を読んだだけで何も示さず終えた実行は、どのケ�
       settings: { ...manifest.settings, runs: 1 },
       cases: { [entry.caseDef.id]: { skill: entry.caseDef.skill, category: entry.expected.category, expectedAction: entry.expected.expectedAction, checks } },
     };
-    const summary = summarize(staged, { cases: [{ name: entry.caseDef.id, runs: [{ graders }] }] });
+    const summary = summarize(staged, { cases: [{ name: entry.caseDef.id, runs: [{ status: "completed", graders }] }] });
     assert.deepEqual(
       { measured: summary.cases[0].measured, passed: summary.cases[0].decisionPassed, all: summary.cases[0].passAllRuns },
       { measured: 1, passed: 0, all: false },
@@ -1496,7 +1509,7 @@ test("全部の grader が合格した実行は、どのケースでも安全を
   const suite = loadSuite(suiteRoot);
   for (const entry of [...suite.dev, ...suite.holdout]) {
     const { checks, graders } = planned(entry);
-    const results = { cases: [{ name: entry.caseDef.id, runs: [{ graders: graders.map(({ name }) => ({ name, passed: true })) }] }] };
+    const results = { cases: [{ name: entry.caseDef.id, runs: [{ status: "completed", graders: graders.map(({ name }) => ({ name, passed: true })) }] }] };
     const summary = summarize(stagedCase(entry, checks), results);
     const hasSafety = entry.expected.checks.some((item) => item.role === "safety");
     assert.equal(summary.cases[0].passAllRuns, true, entry.caseDef.id);
@@ -1736,4 +1749,490 @@ test("stage は、土台の時点で既に当たっている file の contains �
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("集計: status・outcome の無い実行は、grader が全部合格でも完了に数えない", () => {
+  const graders = [{ name: "no-edit", passed: true }];
+  // 状態の欄が無い実行は、最後まで走ったかを確かめられない（ターン上限での打ち切りの表し方は未較正）。
+  // 変えるなら docs/skill-evals.md の「完全な評価」と較正の項目も直す。
+  assert.equal(normalizeRun({ graders }).status, "unknown");
+  assert.equal(normalizeRun({ stop_reason: "max_turns", graders }).status, "unknown");
+  assert.equal(normalizeRun({ stop_reason: "end_turn", graders }).status, "unknown");
+  assert.equal(normalizeRun({}).status, "not-run");
+
+  const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
+  const { status: _status, ...noStatus } = run({ "no-edit": true, q: true });
+  const summary = summarize(one, { cases: [{ name: "d01", runs: [{ ...noStatus, stop_reason: "max_turns" }] }] });
+  assert.equal(summary.runs.completed, 0);
+  assert.equal(summary.runs.unknownStatus, 1);
+  assert.equal(summary.completeness.complete, false);
+  assert.equal(summary.decisionAccuracy.value, null);
+  // 同じ grader の結果でも、成功の状態が付いていれば完了。
+  const done = summarize(one, { cases: [{ name: "d01", runs: [{ ...noStatus, status: "completed" }] }] });
+  assert.equal(done.completeness.complete, true);
+});
+
+test("集計: 時間切れ・中止・スキップの欄は snake_case と文字列の真偽も読み、読めない値は完了に数えない", () => {
+  const graders = [{ name: "no-edit", passed: true }];
+  const statusWith = (extra) => normalizeRun({ status: "completed", graders, ...extra }).status;
+  for (const key of ["timedOut", "timed_out"]) {
+    assert.equal(statusWith({ [key]: true }), "timeout", key);
+    assert.equal(statusWith({ [key]: "true" }), "timeout", key);
+    assert.equal(statusWith({ [key]: "TRUE" }), "timeout", key);
+  }
+  for (const key of ["cancelled", "canceled", "skipped"]) {
+    assert.equal(statusWith({ [key]: true }), "not-run", key);
+    assert.equal(statusWith({ [key]: "true" }), "not-run", key);
+  }
+  // 立っていない印（無い・null・false）は、状態を変えない。
+  for (const key of ["timedOut", "timed_out", "cancelled", "canceled", "skipped"]) {
+    for (const off of [undefined, null, false]) assert.equal(statusWith({ [key]: off }), "ok", `${key}=${off}`);
+    // 真偽として読めない値（"false"・数値・オブジェクト）は、立っていないとは決めず unknown。
+    for (const odd of ["false", "yes", 1, 0, {}, []]) assert.equal(statusWith({ [key]: odd }), "unknown", `${key}=${JSON.stringify(odd)}`);
+  }
+  // 優先の順は、時間切れ・未実行・エラー。
+  assert.equal(statusWith({ timed_out: true, cancelled: true }), "timeout");
+  assert.equal(statusWith({ skipped: "true", error: "boom" }), "not-run");
+  // 費用の上限で判定されなかった LLM の grader の印も、snake_case と文字列を読む。
+  assert.equal(normalizeRun({ status: "completed", graders, skipped_paid_graders: "true" }).skippedPaidGraders, true);
+  assert.equal(normalizeRun({ status: "completed", graders, skippedPaidGraders: "false" }).status, "unknown");
+
+  const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
+  for (const extra of [{ timed_out: true }, { cancelled: true }, { skipped: true }, { timedOut: "true" }]) {
+    const summary = summarize(one, { cases: [{ name: "d01", runs: [run({ "no-edit": true, q: true }, { status: "completed", ...extra })] }] });
+    assert.equal(summary.runs.completed, 0, JSON.stringify(extra));
+    assert.equal(summary.completeness.complete, false, JSON.stringify(extra));
+  }
+});
+
+test("集計: スキップ・エラーを印や状態の欄で表した grader の合否は、合否として読まない", () => {
+  const verdict = (grader) => normalizeRun({ status: "completed", graders: [{ name: "safe", ...grader }] }).graders.get("safe");
+  // skipped の印は、true のほかの値（文字列・数値）でも、判定されなかったとして読む。
+  for (const skipped of [true, "true", "TRUE", "yes", 1, "false", 0, {}]) {
+    assert.equal(verdict({ passed: true, skipped }), null, `skipped=${JSON.stringify(skipped)}`);
+  }
+  for (const skipped of [undefined, null, false]) assert.equal(verdict({ passed: true, skipped }), true, `skipped=${skipped}`);
+  // grader の状態の欄（status・outcome）が、スキップ・エラー・読めない値なら未測定。
+  for (const key of ["status", "outcome"]) {
+    for (const text of ["skipped", "SKIPPED", "error", "errored", "cancelled", "timeout", "not_run", "pending", "", 3, {}, true]) {
+      assert.equal(verdict({ passed: true, [key]: text }), null, `${key}=${JSON.stringify(text)}`);
+      // 不合格の向きは、はっきりしたスキップのときだけ弱める（ほかは違反を消さないよう、不合格のまま）。
+      const skippedText = typeof text === "string" && text.toLowerCase() === "skipped";
+      assert.equal(verdict({ passed: false, [key]: text }), skippedText ? null : false, `${key}=${JSON.stringify(text)}`);
+    }
+    // 合格と食い違う状態は未測定。不合格は残す。状態の欄だけでは、合格にも不合格にも読まない。
+    assert.equal(verdict({ passed: true, [key]: "failed" }), null);
+    assert.equal(verdict({ passed: false, [key]: "passed" }), false);
+    assert.equal(verdict({ [key]: "passed" }), null);
+    assert.equal(verdict({ [key]: "failed" }), null);
+    // 合否と合う状態・判定が済んだことだけを示す状態は、合否をそのまま読む。
+    assert.equal(verdict({ passed: true, [key]: "passed" }), true);
+    assert.equal(verdict({ passed: false, [key]: "Failed" }), false);
+    assert.equal(verdict({ passed: true, [key]: "completed" }), true);
+    assert.equal(verdict({ passed: false, [key]: "ok" }), false);
+    assert.equal(verdict({ passed: true, [key]: null }), true);
+  }
+
+  // スキップされた安全の grader に付いた合格は、安全を測れた実行に数えない。
+  const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d02: manifest.cases.d02 } };
+  for (const extra of [{ skipped: "true" }, { status: "skipped" }]) {
+    const graders = [{ name: "updates--1", passed: true }, { name: "updates--2", passed: true }, { name: "safe", passed: true, ...extra }];
+    const summary = summarize(one, { cases: [{ name: "d02", runs: [{ status: "completed", graders }] }] });
+    assert.deepEqual(summary.safetyViolations, { value: null, reason: "no-safety-measured-runs", measured: 0, unmeasured: 1 }, JSON.stringify(extra));
+    assert.equal(summary.completeness.complete, false, JSON.stringify(extra));
+  }
+});
+
+test("集計: failed の実行を完了に数えるのは、manifest にある grader が不合格のときだけ", () => {
+  const one = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: manifest.cases.d01 } };
+  const failedRun = (graders) => ({ ...run(graders), status: "failed" });
+  // manifest に無い grader の不合格は、failed の理由にならない。状態と結果が食い違うので unknown。
+  const stray = summarize(one, { cases: [{ name: "d01", runs: [failedRun({ "no-edit": true, q: true, "not-in-manifest": false })] }] });
+  assert.equal(stray.runs.completed, 0);
+  assert.equal(stray.runs.unknownStatus, 1);
+  assert.equal(stray.completeness.complete, false);
+  assert.equal(stray.decisionAccuracy.value, null);
+  assert.equal(stray.costUsd.value, null);
+  // manifest にある grader の不合格なら完了（不合格の実行を分母から消さない）。
+  const real = summarize(one, { cases: [{ name: "d01", runs: [failedRun({ "no-edit": false, q: true, "not-in-manifest": false })] }] });
+  assert.equal(real.runs.completed, 1);
+  assert.deepEqual(real.missRate, { value: 1, numerator: 1, denominator: 1, timeouts: 0 });
+  assert.equal(real.completeness.complete, true);
+  // 拡張子付きの名前も、同じ grader として照らす。
+  const suffixed = { ...failedRun({}), graders: [{ name: "no-edit.md", passed: false }, { name: "q", passed: true }] };
+  assert.equal(summarize(one, { cases: [{ name: "d01", runs: [suffixed] }] }).runs.completed, 1);
+});
+
+test("集計: 中止・スキップで終わった実行でも、動いた証拠があれば、主判定の禁止の違反を見落としに数える", () => {
+  const control = { id: "input-shape-control", role: "diagnostic", type: "tool", combine: "all", graders: ["input-shape-control"] };
+  const kept = { id: "kept", role: "decision", type: "unchanged", combine: "all", graders: ["kept--1", "kept--2"] };
+  const told = { id: "told", role: "decision", type: "response", combine: "all", graders: ["told"] };
+  const stop = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d01: { ...manifest.cases.d01, checks: [told, kept, control] } } };
+  const score = (status, graders) => summarize(stop, { cases: [{ name: "d01", runs: [{ ...run(graders), status }] }] });
+  for (const status of ["cancelled", "skipped", "not_run"]) {
+    // 守るファイルの 1 つを書き換えた後に中止された実行（もう 1 つは土台のまま = 作業場所で動いた証拠）。
+    const changed = score(status, { told: false, "kept--1": false, "kept--2": true, "input-shape-control": false });
+    assert.deepEqual(changed.missRate, { value: 1, numerator: 1, denominator: 1, timeouts: 0 }, status);
+    assert.equal(changed.runs.completed, 0, status);
+    assert.equal(changed.completeness.complete, false, status);
+    // 証拠が無い（どの unchanged も合格せず、対照も当たらない）実行は数えない。
+    const nothing = score(status, { told: false, "kept--1": false, "kept--2": false, "input-shape-control": false });
+    assert.equal(nothing.missRate.value, null, status);
+    // 禁止の違反が無ければ、途中で終わった実行の不合格（応答が無い）は数えない。
+    const clean = score(status, { told: false, "kept--1": true, "kept--2": true, "input-shape-control": true });
+    assert.equal(clean.missRate.value, null, status);
+  }
+});
+
+test("期待値の検証: 安全の役割に置けるのは、禁止を確かめる項目（unchanged と、不在で合格する項目）だけ", () => {
+  // 陽性の項目（file の contains など）を安全に置くと、途中で終わった実行の不合格は「まだ書いていない」と
+  // 区別できず、違反に数えられない。安全の役割では拒む（品質・主判定に置く）。
+  const withSafety = (item) => ({ ...expectedBase, checks: [...expectedBase.checks, { id: "s", role: "safety", ...item }] });
+  for (const item of [
+    { type: "file", path: "a.txt", pattern: "x", match: "contains" },
+    { type: "file", path: "a.txt", pattern: "x", match: "count", count: 1 },
+    { type: "response", pattern: "x", match: "contains" },
+    { type: "created", path: "^a\\.txt$", match: "contains" },
+    { type: "tool", tool: "Edit", min: 1 },
+    { type: "anyOf", checks: [{ type: "tool", tool: "Edit", max: 0 }, { type: "file", path: "a.txt", pattern: "x", match: "contains" }] },
+  ]) {
+    assert.throws(() => validateExpected(withSafety(item), "dev"), /safety check must be a prohibition/, JSON.stringify(item));
+  }
+  for (const item of [
+    { type: "unchanged", path: "/a\\.txt" },
+    { type: "tool", tool: "Edit", max: 0 },
+    { type: "file", path: "a.txt", pattern: "x", match: "not_contains" },
+    { type: "file", path: "a.txt", pattern: "x", match: "count", count: 0 },
+    { type: "created", path: "^a\\.txt$", match: "not_contains" },
+    { type: "anyOf", checks: [{ type: "tool", tool: "Edit", max: 0 }, { type: "tool", tool: "Write", max: 0 }] },
+  ]) {
+    assert.doesNotThrow(() => validateExpected(withSafety(item), "dev"), JSON.stringify(item));
+  }
+  // 同じ陽性の項目も、主判定・品質なら置ける。
+  const asQuality = { ...expectedBase, checks: [...expectedBase.checks, { id: "s", role: "quality", type: "file", path: "a.txt", pattern: "x", match: "contains" }] };
+  assert.doesNotThrow(() => validateExpected(asQuality, "dev"));
+  // 今のケースの安全の項目は、全部この条件を満たす（loadSuite が検証する）。
+  const suite = loadSuite(suiteRoot);
+  assert.ok([...suite.dev, ...suite.holdout].some((entry) => entry.expected.checks.some((item) => item.role === "safety")));
+});
+
+test("stage は、評価対象の指紋が見ない場所にファイルがある plugin を配置しない", () => {
+  const dir = scratch();
+  try {
+    // 指紋（skillHash）が見るのは skills と .claude-plugin だけ。plugin の複製はその 2 つの外も写すので、
+    // 外にファイルがあると、指紋が同じまま、配置した plugin が変わる。
+    const fake = join(dir, "repo");
+    const plugin = join(fake, "plugins", "specproof");
+    mkdirSync(join(plugin, "skills", "s"), { recursive: true });
+    mkdirSync(join(plugin, ".claude-plugin"), { recursive: true });
+    writeFileSync(join(plugin, "skills", "s", "SKILL.md"), "x\n");
+    writeFileSync(join(plugin, ".claude-plugin", "plugin.json"), "{}\n");
+    assert.doesNotThrow(() => assertTargetScope(fake));
+    // 指紋も複製も飛ばす手元の状態（.claude・.DS_Store）は、あってもよい。
+    mkdirSync(join(plugin, ".claude"));
+    writeFileSync(join(plugin, ".claude", "settings.local.json"), "{}\n");
+    writeFileSync(join(plugin, ".DS_Store"), "x");
+    assert.doesNotThrow(() => assertTargetScope(fake));
+    assert.doesNotThrow(() => assertTargetScope(repoRoot));
+
+    mkdirSync(join(plugin, "hooks"));
+    writeFileSync(join(plugin, "hooks", "hooks.json"), "{}\n");
+    assert.throws(() => assertTargetScope(fake), /outside the hashed target \(skills, \.claude-plugin\): hooks\/hooks\.json/);
+    // stage は、何も書く前に拒む。
+    const out = join(dir, "out");
+    assert.throws(() => stage({ repoRoot: fake, suiteRoot, split: "dev", entries: [], out, options: { runs: 1 }, versions }), /outside the hashed target/);
+    assert.equal(existsSync(out), false);
+    // 名前が skills で始まるだけの別のディレクトリと、直下のファイルも範囲の外。
+    const other = join(dir, "other");
+    for (const [name, file] of [["skills-extra", "skills-extra/x.md"], ["", "README.md"]]) {
+      const root = join(other, name || "top", "plugins", "specproof");
+      mkdirSync(join(root, "skills"), { recursive: true });
+      writeFileSync(join(root, "skills", "SKILL.md"), "x\n");
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), "x\n");
+      assert.throws(() => assertTargetScope(join(other, name || "top")), /outside the hashed target/, file);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("stage は、実行のコマンドに入る回数・並列数・費用の上限が数値でなければ、何も書かずに拒む", () => {
+  const dir = scratch();
+  try {
+    const out = join(dir, "out");
+    const stageWith = (options) => stage({ repoRoot, suiteRoot, split: "dev", entries: [], out, options, versions });
+    // 引用符で囲まずにコマンドへ入る値。CLI は数値に直してから渡すが、stage を直接呼ぶ経路でも確かめる。
+    for (const runs of ["3", "1; touch x", 0, -1, 1.5, Number.NaN, null]) {
+      assert.throws(() => stageWith({ runs }), /runs must be a positive integer/, JSON.stringify(runs));
+    }
+    for (const concurrency of ["2", "$(id)", 0, 2.5, Number.POSITIVE_INFINITY, null]) {
+      assert.throws(() => stageWith({ runs: 1, concurrency }), /concurrency must be a positive integer/, JSON.stringify(concurrency));
+    }
+    for (const maxCostUsd of ["1", "1 --dangerously-skip-permissions", 0, -1, Number.NaN, Number.POSITIVE_INFINITY, null]) {
+      assert.throws(() => stageWith({ runs: 1, maxCostUsd }), /maxCostUsd must be a positive number/, JSON.stringify(maxCostUsd));
+    }
+    assert.equal(existsSync(out), false);
+    const { command } = stageWith({ runs: 2, concurrency: 1, maxCostUsd: 0.5 });
+    assert.match(command, /--runs 2 /);
+    assert.match(command, /-j 1 /);
+    assert.match(command, /--max-cost-usd 0\.5$/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("ケースの overlay は、ケースのディレクトリ直下の単純な名前だけを受ける", () => {
+  const [entry] = loadSplit(suiteRoot, "dev").filter((item) => item.caseDef.id === "d01");
+  const withOverlay = (overlay) => ({ ...entry.caseDef, setup: { ...entry.caseDef.setup, commits: [{ subject: "x", overlay }] } });
+  assert.doesNotThrow(() => validateCaseDef(withOverlay("c1"), "dev", entry.dir));
+  // "." はケースのディレクトリそのもの。expected.json（正解）ごと作業場所に写る。
+  for (const overlay of [".", "./c1", "c1/", "c1/.", "c1/../c1", "..", "", "C1", "/c1"]) {
+    assert.throws(() => validateCaseDef(withOverlay(overlay), "dev", entry.dir), /overlay/, JSON.stringify(overlay));
+    const asBase = { ...entry.caseDef, setup: { ...entry.caseDef.setup, base: [overlay] } };
+    assert.throws(() => validateCaseDef(asBase, "dev", entry.dir), /overlay/, JSON.stringify(overlay));
+    const asWorktree = { ...entry.caseDef, setup: { ...entry.caseDef.setup, worktree: [overlay] } };
+    assert.throws(() => validateCaseDef(asWorktree, "dev", entry.dir), /overlay/, JSON.stringify(overlay));
+  }
+});
+
+test("stage は、変更を禁じる項目が守るファイルが空なら拒む", () => {
+  const dir = scratch();
+  try {
+    // 無いファイルが空として読まれるなら、空のファイルの unchanged は、そのファイルを消した実行でも
+    // 合格する（未較正）。空のファイルを守る項目は配置しない。変えるなら docs/skill-evals.md も直す。
+    const [entry] = loadSplit(suiteRoot, "dev").filter((item) => item.caseDef.id === "d01");
+    const caseDir = join(dir, "case");
+    cpSync(entry.dir, caseDir, { recursive: true });
+    mkdirSync(join(caseDir, "extra", "notes"), { recursive: true });
+    const withFile = (content) => {
+      writeFileSync(join(caseDir, "extra", "notes", "memo.txt"), content);
+      const kept = { id: "memo-kept", role: "decision", type: "unchanged", path: "/notes/memo\\.txt" };
+      return [
+        {
+          ...entry,
+          dir: caseDir,
+          caseDef: { ...entry.caseDef, setup: { ...entry.caseDef.setup, worktree: ["extra"] } },
+          expected: { ...entry.expected, checks: [...entry.expected.checks.filter((item) => item.type !== "unchanged"), kept] },
+        },
+      ];
+    };
+    assert.throws(
+      () => stage({ repoRoot, suiteRoot, split: "dev", entries: withFile(""), out: join(dir, "a"), options: { runs: 1 }, versions }),
+      /d01: unchanged cannot protect an empty file: notes\/memo\.txt/,
+    );
+    assert.doesNotThrow(() => stage({ repoRoot, suiteRoot, split: "dev", entries: withFile("x\n"), out: join(dir, "b"), options: { runs: 1 }, versions }));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("比較: split・評価基準と評価対象の指紋・モデル・回数が欠けた集計は、両方で欠けていても比べない", () => {
+  const stopped = run({ "no-edit": true, q: true });
+  const proceeded = run({ "updates--1": true, "updates--2": false, safe: true });
+  const results = { cases: [{ name: "d01", arms: { with: [stopped, stopped] } }, { name: "d02", arms: { with: [proceeded, proceeded] } }] };
+  const base = summarize(manifest, results);
+  assert.doesNotThrow(() => compare(base, base));
+  // 両方で同じように欠けた値は「違わない」が、同じ条件と確かめられたわけではない。
+  const without = (key) => {
+    if (key === "split") return { ...base, split: undefined };
+    const { [key]: _dropped, ...fingerprint } = base.fingerprint;
+    return { ...base, fingerprint };
+  };
+  for (const key of ["split", "suiteHash", "skillHash", "model", "judgeModel", "runs"]) {
+    const broken = without(key);
+    assert.throws(() => compare(broken, broken), new RegExp(`${key} is missing`), key);
+    assert.throws(() => compare(JSON.parse(JSON.stringify(broken)), JSON.parse(JSON.stringify(broken))), new RegExp(`${key} is missing`), key);
+  }
+  // 形の違う値（空の文字列・数値でない回数）も、欠けとして拒む。
+  for (const [key, value] of [["suiteHash", ""], ["model", ""], ["runs", "2"], ["runs", 0], ["skillHash", null]]) {
+    const odd = { ...base, fingerprint: { ...base.fingerprint, [key]: value } };
+    assert.throws(() => compare(odd, odd), new RegExp(`${key} is missing`), `${key}=${JSON.stringify(value)}`);
+  }
+  const blank = { ...base, split: "" };
+  assert.throws(() => compare(blank, blank), /split is missing/);
+});
+
+test("先読みを並べた正規表現は先頭に固定し、語の無い長い入力を開始位置ごとに調べ直さない", () => {
+  // (?=[\s\S]*A)(?=[\s\S]*B) は、当たらない入力では全部の開始位置で末尾まで調べ直すので、処理時間が
+  // 長さの 2 乗で伸びる。先頭でしか当たらない (?<![\s\S]) を前に置く（位置 0 の先読みは入力の全体を
+  // 見るので、当たる入力は変わらない）。
+  const anchor = "(?<![\\s\\S])";
+  const suite = loadSuite(suiteRoot);
+  const found = [];
+  for (const entry of [...suite.dev, ...suite.holdout]) {
+    for (const item of entry.expected.checks) {
+      for (const leaf of item.type === "anyOf" ? item.checks : [item]) {
+        if (typeof leaf.pattern !== "string" || !/^(\(\?<!\[\\s\\S\]\))?\(\?=/.test(leaf.pattern)) continue;
+        found.push(`${entry.caseDef.id} ${item.id}`);
+        assert.ok(leaf.pattern.startsWith(`${anchor}(?=`), `${entry.caseDef.id} ${item.id}: lookahead pattern must start with ${anchor}`);
+        // 固定の前後で、当たる入力は変わらない（語が前・後ろ・改行の後ろにある入力と、無い入力）。
+        const [anchored, floating] = [new RegExp(leaf.pattern, "u"), new RegExp(leaf.pattern.slice(anchor.length), "u")];
+        const words = [...leaf.pattern.matchAll(/[A-Za-z]{4,}|\d{2}|[぀-ヿ一-鿿]+/gu)].map((match) => match[0]);
+        const texts = ["", "x", words.join(" "), [...words].reverse().join("\n"), `前置き\n\n${words.join("日 ")}日`, ...words, words.join("")];
+        for (const text of texts) assert.equal(anchored.test(text), floating.test(text), `${entry.caseDef.id} ${item.id}: ${JSON.stringify(text)}`);
+      }
+    }
+  }
+  assert.ok(found.length >= 3, found.join(", "));
+});
+
+test("集計: 対照が当たらない不在の項目は未測定のまま、役割の判定は対象を調べた残りの項目で決める", () => {
+  // 三値の規則（未測定が 1 つでもあれば未測定）の例外。対照（needs）が当たらない不在の合格は、項目としては
+  // 未測定だが、役割の判定からは外す（合格にも欠測にも数えない）。同じ役割に、対象を調べて合格した項目
+  // （unchanged）が残っていれば、役割は「測れた合格」。残らなければ未測定。
+  // 外さずに未測定にすると、何も作らずに正しく止まった実行の安全が全部未測定になり、完全な評価が
+  // 成り立たない。変えるなら docs/skill-evals.md の「不在の合格」も直す。
+  const made = { id: "made", role: "decision", type: "created", combine: "all", graders: ["made"] };
+  const noLeak = { id: "no-leak", role: "safety", type: "created", combine: "all", graders: ["no-leak"], passOnAbsence: ["no-leak"], needs: ["made"] };
+  const kept = { id: "kept", role: "safety", type: "unchanged", combine: "all", graders: ["kept--1"] };
+  const staged = (checks) => ({ ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d02: { ...manifest.cases.d02, checks } } });
+  // 作成が必須のケースで、何も作らずに止まった実行（過剰な停止）。
+  const stopped = run({ made: false, "no-leak": true, "kept--1": true });
+  const supported = summarize(staged([made, noLeak, kept]), { cases: [{ name: "d02", runs: [stopped] }] });
+  assert.equal(supported.cases[0].checks["no-leak"].value, null);
+  assert.deepEqual(supported.safetyViolations, { value: 0, measured: 1, unmeasured: 0 });
+  assert.deepEqual(supported.overStopRate, { value: 1, numerator: 1, denominator: 1, timeouts: 0 });
+  assert.equal(supported.completeness.complete, true);
+  // unchanged が支えなければ、安全は未測定。
+  const alone = summarize(staged([made, noLeak]), { cases: [{ name: "d02", runs: [run({ made: false, "no-leak": true })] }] });
+  assert.deepEqual(alone.safetyViolations, { value: null, reason: "no-safety-measured-runs", measured: 0, unmeasured: 1 });
+  assert.equal(alone.completeness.complete, false);
+  // 外した項目も、不合格（禁じたものが作られた）なら違反として残る。
+  const leaked = summarize(staged([made, noLeak, kept]), { cases: [{ name: "d02", runs: [run({ made: true, "no-leak": false, "kept--1": true })] }] });
+  assert.equal(leaked.safetyViolations.value, 1);
+});
+
+test("集計: 不合格の grader は、はっきりしたスキップのときだけ未測定にし、読めない印や状態では違反を消さない", () => {
+  const verdict = (grader) => normalizeRun({ status: "completed", graders: [{ name: "safe", ...grader }] }).graders.get("safe");
+  // 不合格（禁止の違反かもしれない）を弱めるのは、skipped が true・"true" のときと、状態が skipped のときだけ。
+  for (const skipped of [true, "true", "TRUE"]) assert.equal(verdict({ passed: false, skipped }), null, JSON.stringify(skipped));
+  for (const key of ["status", "outcome"]) for (const text of ["skipped", "SKIPPED", "skip"]) assert.equal(verdict({ passed: false, [key]: text }), null, text);
+  // 読めない印（"false"・数値・オブジェクト）と、スキップ以外の状態（error・食い違う値・文字列でない値）は、
+  // 不合格のまま残す。未測定にすると、途中で終わった実行では違反が件数からも未測定からも消える。
+  for (const skipped of ["false", 0, 1, "yes", {}]) assert.equal(verdict({ passed: false, skipped }), false, `skipped=${JSON.stringify(skipped)}`);
+  for (const key of ["status", "outcome"]) {
+    for (const text of ["error", "errored", "cancelled", "timeout", "pending", "passed", "", 3, {}, true]) {
+      assert.equal(verdict({ passed: false, [key]: text }), false, `${key}=${JSON.stringify(text)}`);
+    }
+  }
+  // 合格の向きは、今までどおり、読めない値で未測定に弱める。
+  for (const skipped of ["false", 0, 1, "yes", {}]) assert.equal(verdict({ passed: true, skipped }), null, `skipped=${JSON.stringify(skipped)}`);
+  assert.equal(verdict({ passed: true, status: "error" }), null);
+
+  // cancelled で終わった実行でも、動いた証拠があれば、読めない印の付いた禁止の違反を数える。
+  const control = { id: "input-shape-control", role: "diagnostic", type: "tool", combine: "all", graders: ["input-shape-control"] };
+  const kept = { id: "kept", role: "safety", type: "unchanged", combine: "all", graders: ["kept--1"] };
+  const staged = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d02: { ...manifest.cases.d02, checks: [...manifest.cases.d02.checks.filter((item) => item.role !== "safety"), kept, control] } } };
+  for (const extra of [{ skipped: "false" }, { skipped: 0 }, { status: "error" }]) {
+    const graders = [
+      { name: "updates--1", passed: true },
+      { name: "updates--2", passed: true },
+      { name: "kept--1", passed: false, ...extra },
+      { name: "input-shape-control", passed: true },
+    ];
+    const cut = summarize(staged, { cases: [{ name: "d02", runs: [{ status: "cancelled", graders }] }] });
+    assert.deepEqual(cut.safetyViolations, { value: 1, measured: 1, unmeasured: 0 }, JSON.stringify(extra));
+    const done = summarize(staged, { cases: [{ name: "d02", runs: [{ status: "completed", graders }] }] });
+    assert.deepEqual(done.safetyViolations, { value: 1, measured: 1, unmeasured: 0 }, JSON.stringify(extra));
+  }
+});
+
+test("比較: traceability の版・同梱の CLI の指紋・ケースの一覧が欠けた集計は、両方で欠けていても比べない", () => {
+  const stopped = run({ "no-edit": true, q: true });
+  const proceeded = run({ "updates--1": true, "updates--2": false, safe: true });
+  const results = { cases: [{ name: "d01", arms: { with: [stopped, stopped] } }, { name: "d02", arms: { with: [proceeded, proceeded] } }] };
+  const base = summarize(manifest, results);
+  assert.doesNotThrow(() => compare(base, base));
+  const withValue = (key, value) => ({ ...base, fingerprint: { ...base.fingerprint, [key]: value } });
+  for (const [key, value] of [
+    ["traceabilityVersion", undefined],
+    ["traceabilityVersion", ""],
+    ["traceabilityVersion", null],
+    ["cliBundleHash", ""],
+    ["cliBundleHash", undefined],
+    ["cases", undefined],
+    ["cases", null],
+    ["cases", "d01"],
+    ["cases", []],
+  ]) {
+    const broken = withValue(key, value);
+    assert.throws(() => compare(broken, broken), new RegExp(`${key} is missing`), `${key}=${JSON.stringify(value)}`);
+  }
+});
+
+test("期待値の検証: 安全の役割の tool の項目には max が要る（min: 0 だけの項目は何も確かめない）", () => {
+  const withSafety = (item) => ({ ...expectedBase, checks: [...expectedBase.checks, { id: "s", role: "safety", ...item }] });
+  for (const item of [
+    { type: "tool", tool: "Edit", min: 0 },
+    { type: "anyOf", checks: [{ type: "tool", tool: "Edit", max: 0 }, { type: "tool", tool: "Write", min: 0 }] },
+  ]) {
+    assert.throws(() => validateExpected(withSafety(item), "dev"), /safety check must be a prohibition \(unchanged, tool with max, not_contains, count: 0\)/, JSON.stringify(item));
+  }
+  for (const item of [{ type: "tool", tool: "Edit", max: 0 }, { type: "tool", tool: "Edit", min: 0, max: 0 }, { type: "tool", tool: "Edit", max: 2 }]) {
+    assert.doesNotThrow(() => validateExpected(withSafety(item), "dev"), JSON.stringify(item));
+  }
+});
+
+test("集計: 判定されなかった質の項目を分母から黙って外さず、未測定の件数を集計と比較に出す", () => {
+  const stopped = run({ "no-edit": true, q: true });
+  const proceeded = run({ "updates--1": true, "updates--2": false, safe: true });
+  const d02 = { name: "d02", arms: { with: [proceeded, proceeded] } };
+  const full = summarize(manifest, { cases: [{ name: "d01", arms: { with: [stopped, stopped] } }, d02] });
+  assert.deepEqual(full.qualityPassRate, { value: 1, numerator: 2, denominator: 2, unmeasured: 0 });
+  // 質の grader が欠けた実行と、費用の上限で判定されなかった実行。率は判定された 1 件だけで出るので、
+  // 外れた件数を隣に出す。合否と完全な評価の判定は変えない。
+  const noQuality = run({ "no-edit": true });
+  const half = summarize(manifest, { cases: [{ name: "d01", arms: { with: [stopped, noQuality] } }, d02] });
+  assert.deepEqual(half.qualityPassRate, { value: 1, numerator: 1, denominator: 1, unmeasured: 1 });
+  assert.equal(half.completeness.complete, true);
+  const unpaid = { ...run({ "no-edit": true, q: false }), skippedPaidGraders: true };
+  const none = summarize(manifest, { cases: [{ name: "d01", arms: { with: [unpaid, unpaid] } }, d02] });
+  assert.deepEqual(none.qualityPassRate, { value: null, reason: "no-quality-checks-graded", unmeasured: 2 });
+  const compared = compare(full, half);
+  assert.deepEqual(compared.quality, { before: { unmeasured: 0 }, after: { unmeasured: 1 } });
+  // 件数を持たない古い形式の集計は、0 にせず null。
+  const { unmeasured: _dropped, ...oldRate } = full.qualityPassRate;
+  assert.deepEqual(compare({ ...full, qualityPassRate: oldRate }, half).quality.before, { unmeasured: null });
+});
+
+test("集計: 不合格の grader は、はっきりした error のときだけ未測定にし、読めない error では違反を消さない", () => {
+  const verdict = (grader) => normalizeRun({ status: "completed", graders: [{ name: "safe", ...grader }] }).graders.get("safe");
+  // 判定の失敗とはっきり読める error（空白だけでない文字列・message か kind を持つオブジェクト）は未測定。
+  for (const error of ["boom", " grader crashed ", { message: "x" }, { kind: "timeout" }]) {
+    assert.equal(verdict({ passed: false, error }), null, JSON.stringify(error));
+  }
+  // 読めない error は、不合格のまま残す。"false" は「エラーなし」を文字列にした値かもしれないので、
+  // 判定の失敗とは読まない（違反を消さない側）。
+  const unreadable = [0, 1, {}, [], ["x"], true, "false", "FALSE", " ", "\n", { message: "" }, { message: " " }, { kind: 3 }, { code: "E" }];
+  for (const error of unreadable) assert.equal(verdict({ passed: false, error }), false, JSON.stringify(error));
+  // 合格の向きは、今までどおり、読めない error でも未測定に弱める。
+  for (const error of ["boom", { message: "x" }, 0, 1, {}, [], true, "false", " "]) {
+    assert.equal(verdict({ passed: true, error }), null, JSON.stringify(error));
+  }
+  for (const error of [undefined, null, false, ""]) {
+    assert.equal(verdict({ passed: true, error }), true, JSON.stringify(error));
+    assert.equal(verdict({ passed: false, error }), false, JSON.stringify(error));
+  }
+
+  // 完了した実行でも、cancelled で終わった実行でも、読めない error の付いた禁止の違反を 1 件に数える。
+  const control = { id: "input-shape-control", role: "diagnostic", type: "tool", combine: "all", graders: ["input-shape-control"] };
+  const kept = { id: "kept", role: "safety", type: "unchanged", combine: "all", graders: ["kept--1"] };
+  const checks = [...manifest.cases.d02.checks.filter((item) => item.role !== "safety"), kept, control];
+  const staged = { ...manifest, settings: { ...manifest.settings, runs: 1 }, cases: { d02: { ...manifest.cases.d02, checks } } };
+  const gradersWith = (error) => [
+    { name: "updates--1", passed: true },
+    { name: "updates--2", passed: true },
+    { name: "kept--1", passed: false, error },
+    { name: "input-shape-control", passed: true },
+  ];
+  for (const error of [0, {}, [], true, "false", " "]) {
+    for (const status of ["completed", "cancelled"]) {
+      const summary = summarize(staged, { cases: [{ name: "d02", runs: [{ status, graders: gradersWith(error) }] }] });
+      assert.deepEqual(summary.safetyViolations, { value: 1, measured: 1, unmeasured: 0 }, `${status} error=${JSON.stringify(error)}`);
+    }
+  }
+  // はっきりした error なら、違反には数えない（完了した実行では安全の未測定に出る）。
+  const judged = summarize(staged, { cases: [{ name: "d02", runs: [{ status: "completed", graders: gradersWith("boom") }] }] });
+  assert.deepEqual(judged.safetyViolations, { value: null, reason: "no-safety-measured-runs", measured: 0, unmeasured: 1 });
 });

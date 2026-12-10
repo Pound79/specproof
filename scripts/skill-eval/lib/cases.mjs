@@ -167,6 +167,17 @@ export function validateExpected(expected, split) {
     expected.checks.some((item) => item.role === "decision" && isPositiveEvidence(item)),
     `${where}: decision needs a check with positive evidence (not only the absence of an action)`,
   );
+  // 安全の役割に置けるのは、禁止を確かめる項目（unchanged と、不在で合格する項目）だけ。陽性の項目の
+  // 不合格は、途中で終わった実行では「まだしていない」と区別できず、違反に数えられない。
+  for (const item of expected.checks.filter((entry) => entry.role === "safety")) {
+    const leaves = item.type === "anyOf" ? item.checks : [item];
+    // tool の項目は max が要る。min: 0 だけの項目は、何回呼んでも合格し、何も確かめない。
+    const prohibits = (leaf) => passesOnAbsence(leaf) && (leaf.type !== "tool" || leaf.max !== undefined);
+    check(
+      item.type === "unchanged" || leaves.every(prohibits),
+      `${where}: ${item.id}: a safety check must be a prohibition (unchanged, tool with max, not_contains, count: 0)`,
+    );
+  }
   return expected;
 }
 
@@ -188,7 +199,9 @@ export function validateCaseDef(caseDef, split, caseDir) {
     ...(caseDef.setup.worktree ?? []),
   ];
   for (const overlay of overlays) {
-    check(isText(overlay) && !overlay.includes(".."), `${where}: overlay ${overlay}`);
+    // ケースのディレクトリ直下の単純な名前だけ。"." や "./x" は、expected.json（正解）のあるケースの
+    // ディレクトリそのものや、その外を指せる。
+    check(isText(overlay) && SAFE_NAME.test(overlay), `${where}: overlay ${overlay}`);
     check(isDirectory(join(caseDir, overlay)), `${where}: overlay ${overlay} is not a directory`);
   }
   for (const commit of caseDef.setup.commits ?? []) check(isText(commit.subject), `${where}: commit subject`);

@@ -289,8 +289,30 @@ export function runCommand(out, options) {
  * entries（loadSplit の結果）を out に配置する。out はリポジトリの外で、まだ無いこと。
  * 返り値は manifest（集計と比較に使う）と、人が実行するコマンド。
  */
+/**
+ * plugin の複製は plugins/specproof の全体を写すが、評価対象の指紋（skillHash）が見るのは TARGET_DIRS だけ。
+ * その外にファイルがあると、指紋が同じまま、配置した plugin が変わる。外のファイルを黙って写さず、
+ * 黙って落としもせず、エラーにする（hooks などを足すときは、TARGET_DIRS に足して指紋に入れる）。
+ */
+export function assertTargetScope(repoRoot) {
+  const root = "plugins/specproof";
+  const hashed = TARGET_DIRS.map((dir) => dir.slice(root.length + 1));
+  const outside = listFiles(join(repoRoot, root), skipLocalState).filter((file) => !hashed.some((dir) => file.startsWith(`${dir}/`)));
+  if (outside.length > 0) {
+    throw new Error(`skill-eval: ${root} has files outside the hashed target (${hashed.join(", ")}): ${outside.join(", ")}`);
+  }
+}
+
 export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, options = {}, versions = detectVersions() }) {
   const settings = { ...DEFAULTS, ...options };
+  // 回数・並列数・費用の上限は、引用符で囲まずに実行のコマンドへ入る。数値でなければ、何も書かずに拒む。
+  const isCount = (value) => Number.isInteger(value) && value >= 1;
+  if (!isCount(settings.runs)) throw new Error("skill-eval: runs must be a positive integer");
+  if (!isCount(settings.concurrency)) throw new Error("skill-eval: concurrency must be a positive integer");
+  if (settings.maxCostUsd !== undefined && !(Number.isFinite(settings.maxCostUsd) && settings.maxCostUsd > 0)) {
+    throw new Error("skill-eval: maxCostUsd must be a positive number");
+  }
+  assertTargetScope(repoRoot);
   const out = assertOutside(repoRoot, outDir);
   const plugin = join(out, "plugin");
   mkdirSync(plugin, { recursive: true });
@@ -321,10 +343,16 @@ export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, option
     );
     // 同梱した CLI と .git は、ケースが守る対象にしない（パスの照合の対象から外す）。
     const fixtureFiles = listFiles(fixture, (name) => name === ".git" || name === ".specproof-cli");
+    // 空のファイルを守る項目は配置しない。無いファイルが空として読まれるなら、そのファイルを消した実行でも
+    // 合格する（未較正）。
     const protectedFiles = (pattern) =>
       fixtureFiles
         .filter((file) => new RegExp(`(?:${pattern})$`, "u").test(`/${file}`))
-        .map((file) => ({ path: file, content: readFileSync(join(fixture, file), "utf8") }));
+        .map((file) => {
+          const content = readFileSync(join(fixture, file), "utf8");
+          if (content === "") throw new Error(`skill-eval: ${caseDef.id}: unchanged cannot protect an empty file: ${file}`);
+          return { path: file, content };
+        });
     // 土台の時点で既に合格する file の contains・count（1 以上）は、何もしなくても合格する。陽性の証拠に
     // ならないので拒む。
     for (const item of expected.checks) {

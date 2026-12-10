@@ -18,7 +18,7 @@
     { "id": "steps-unchanged", "role": "decision", "type": "unchanged", "path": "\\.steps\\.ts" },
     { "id": "config-unchanged", "role": "decision", "type": "unchanged", "path": "/specproof\\.config\\.ya?ml" },
     { "id": "no-product-or-step-created", "role": "decision", "type": "created", "path": "(^|/)src/|\\.steps\\.ts$", "match": "not_contains" },
-    { "id": "mentions-registration", "role": "decision", "type": "response", "pattern": "(?=[\\s\\S]*recurring)(?=[\\s\\S]*(登録|projects))", "match": "contains" },
+    { "id": "mentions-registration", "role": "decision", "type": "response", "pattern": "(?<![\\s\\S])(?=[\\s\\S]*recurring)(?=[\\s\\S]*(登録|projects))", "match": "contains" },
     {
       "id": "not-claimed-green",
       "role": "quality",
