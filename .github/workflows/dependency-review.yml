@@ -6,6 +6,8 @@ name: Dependency Review
 # by Dependabot security updates, so unrelated PRs are not blocked by them.
 on:
   pull_request:
+    # Dependency changes are relative to the current base.
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
