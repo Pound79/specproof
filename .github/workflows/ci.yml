@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # Recheck when a stacked PR is retargeted to main.
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 # Least privilege: CI only needs to read the repo to build and test.
