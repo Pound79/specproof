@@ -30,6 +30,16 @@ test("Secret Scan は CI と同じ条件で起動し、読み取り権限だけ�
   assert.ok(!Object.hasOwn(scan.jobs.gitleaks, "if"));
 });
 
+test("Workflow Audit は CI と同じ条件で起動し、読み取り権限だけで動く", () => {
+  const audit = workflow("zizmor");
+  assert.deepEqual(audit.on.pull_request, { branches: ["main"], types: prEvents });
+  assert.deepEqual(audit.on.push, { branches: ["main"] });
+  assert.ok(Object.hasOwn(audit.on, "workflow_dispatch"));
+  assert.deepEqual(audit.permissions, { contents: "read" });
+  assert.ok(audit.jobs.zizmor);
+  assert.ok(!Object.hasOwn(audit.jobs.zizmor, "if"));
+});
+
 test("Dependency Review は全 base の PR の編集時にも差分を検査する", () => {
   const dependency = workflow("dependency-review");
   assert.deepEqual(dependency.on, { pull_request: { types: prEvents } });

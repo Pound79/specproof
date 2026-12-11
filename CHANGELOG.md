@@ -22,6 +22,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.gitleaks.toml`, `gitleaks:allow` comment or `.gitattributes` cannot suppress a finding, and a
   `.gitleaksignore` fails the scan. The paths the default rules skip (lockfiles, `node_modules/`
   and others) and what is not scanned are listed in `docs/quality-gates_en.md`.
+- PR と main への push で zizmor を実行し、このリポジトリのワークフローと、`specproof init` が配る
+  雛形のワークフロー（`templates/*/github-workflows/`）を静的に検査する（`.github/workflows/zizmor.yml`）。
+  zizmor は action の SHA で版とハッシュを固定し、オンラインの検査は使わない。リポジトリ内の
+  `zizmor.yml` や `.gitignore` では規則を無効にしたりワークフローを外したりできず、PR が置いた
+  `pip.py` なども action の中で動かない。
+- Pull requests and pushes to main now run zizmor over this repository's workflows and the
+  workflows that `specproof init` ships from `templates/*/github-workflows/`
+  (`.github/workflows/zizmor.yml`). The pinned action SHA fixes the zizmor version and hashes,
+  online audits are off, an in-repo `zizmor.yml` or `.gitignore` cannot disable rules or hide
+  a workflow, and a `pip.py` or similar added by a PR does not run inside the action.
 
 ### Fixed
 
