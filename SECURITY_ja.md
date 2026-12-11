@@ -24,6 +24,7 @@ CISA の Known Exploited Vulnerabilities に掲載されたものは重要度に
 - 雛形に lockfile は含まれません。監視するのは雛形が指定する範囲で、推移的依存は導入先で解決されます。修正は次のリリースの雛形に入ります。導入済みのリポジトリは手動で取り込んでください。
 - 日本語 Gherkin を扱う Flutter ランナーは `flutter_gherkin: 3.0.0-rc.17` に固定しています。上流で修正されない場合は影響と利用可能な回避策を期限内に示します。
 - 雛形と本リポジトリで共用する Actions の版はテストで照合します。雛形だけで使う `actions/github-script` はリリース前に手動で確認します。
+- 秘密情報の検査に使う gitleaks のバイナリは版と SHA-256 で固定し、Dependabot の対象外です。これもリリース前に手動で確認します。
 - Dependabot のアラートとセキュリティ更新を使います。PR で Moderate 以上の脆弱性を含む依存を追加または更新すると dependency review が失敗します。通常のバージョン更新は週次で、新版公開後7日の待機期間があります。
 - 0.3.0 より後の GitHub Release には、lockfile 全体を対象にした CycloneDX SBOM（`specproof-<version>.cdx.json`）が付きます。開発依存は `cdx:npm:package:development` で区別します。
 
