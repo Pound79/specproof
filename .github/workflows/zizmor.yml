@@ -57,7 +57,9 @@ jobs:
           advanced-security: false
           annotations: true
           # Online audits depend on outside state (new advisories), which would
-          # fail unrelated PRs; Dependabot alerts cover vulnerable actions.
+          # fail unrelated PRs. Nothing here reports a known-vulnerable action
+          # pinned by SHA: Dependabot alerts only match version references,
+          # and the templates are outside the paths the dependency graph reads.
           online-audits: false
           persona: regular
           # Fail on a workflow zizmor cannot parse instead of skipping it.
