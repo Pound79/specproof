@@ -43,7 +43,8 @@ const GUARD = [
   "fi",
 ];
 
-// --redact で値をログに出さない。--config・--ignore-gitleaks-allow でリポジトリ内の
+// --redact で値をログに出さない。--verbose は付けない（一致箇所の前後を表示し、同じ行にある
+// 別の秘密は伏せられずに公開ログへ出るため）。--config・--ignore-gitleaks-allow でリポジトリ内の
 // .gitleaks.toml と gitleaks:allow を効かせない。--text 等で .gitattributes に中身を隠させない。
 // --diff-merges=first-parent でマージコミットだけに入れた変更も走査する（既定では差分が出ない）。
 // HEAD で走査範囲を checkout した履歴に限る（--log-opts は gitleaks 既定の --all を置き換える）。
@@ -54,7 +55,7 @@ const SCAN = [
     '--config "$RUNNER_TEMP/gitleaks.toml"',
     "--ignore-gitleaks-allow",
     '--log-opts="--full-history --text --no-textconv --no-ext-diff --diff-merges=first-parent HEAD"',
-    "--redact --verbose --no-banner",
+    "--redact --no-banner",
     ".",
   ].join(" "),
 ];
