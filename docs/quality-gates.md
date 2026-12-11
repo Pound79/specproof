@@ -8,6 +8,10 @@ Vitest はテストを除く TypeScript ソース全体を測定し、CLI 入口
 
 大きい manifest のテストが制限時間内に収まるよう Vitest はエンジンで1、CLI で最大2 worker とし、スクリプト試験はファイル単位で直列に実行します。並行性は各ケース内で検証します。参照数の境界は20,001件で試験します。シグナル試験では Git の代役を使い、実際の終了経路で終了状態、復元、一度だけの後始末を確かめます。
 
+## 秘密情報の検査
+
+このリポジトリでは、GitHub の secret scanning と push protection は提供元の決まった形式しか検出しません。[Secret Scan](../.github/workflows/secret-scan.yml) は CI と同じ条件で gitleaks を既定の規則で起動し、checkout したコミットから辿れる履歴をすべて検査します。PR では main と PR のコミット、main への push では main です。他のブランチは検査しません。検出した値はログに出しません。既定の規則はすべての形の秘密を検出するわけではありません。gitleaks のリリースのバイナリは版と SHA-256 で固定し、手動で更新します。リポジトリ内の `.gitleaks.toml` と `gitleaks:allow` のコメントでは除外できず、`.gitleaksignore` があると検査が失敗します。`.gitattributes` でも中身を隠せません。マージコミットだけに入れた変更も検査します。ただし既定の規則は、lockfile（`package-lock.json` など）、`node_modules/`・`vendor/` の配下、`gradlew`、画像や PDF などのパスを検査の対象から外します。コミットメッセージ、UTF-16 のファイル、サブモジュールと LFS の中身も検査しません。PR のコミットは push した時点で公開されるので、この検査は公開を防ぐものではなく、見つけるものです。検出したら、履歴から消すだけでなく資格情報を無効にします。誤検知を除外するときはワークフローの検査設定を変更し、その変更を除外するコードと同じ注意でレビューします。
+
 ## 後続 PR の base を変更するとき
 
 通常の PR を別の PR のブランチに積む場合、[CI](../.github/workflows/ci.yml) は main を対象にした PR だけで動きます。base を main に変更したときにも検証するため、`pull_request` の `edited` を既定の3種類（`opened`、`synchronize`、`reopened`）に加えています。[Dependency Review](../.github/workflows/dependency-review.yml) も新しい base との差分を再検査します。タイトルや本文の編集でも再実行されます。必須ジョブを編集内容で skip しません。

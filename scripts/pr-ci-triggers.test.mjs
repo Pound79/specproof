@@ -20,6 +20,16 @@ test("CI は base を main に変更した PR を検査し、従来の起動条�
   }
 });
 
+test("Secret Scan は CI と同じ条件で起動し、読み取り権限だけで動く", () => {
+  const scan = workflow("secret-scan");
+  assert.deepEqual(scan.on.pull_request, { branches: ["main"], types: prEvents });
+  assert.deepEqual(scan.on.push, { branches: ["main"] });
+  assert.ok(Object.hasOwn(scan.on, "workflow_dispatch"));
+  assert.deepEqual(scan.permissions, { contents: "read" });
+  assert.ok(scan.jobs.gitleaks);
+  assert.ok(!Object.hasOwn(scan.jobs.gitleaks, "if"));
+});
+
 test("Dependency Review は全 base の PR の編集時にも差分を検査する", () => {
   const dependency = workflow("dependency-review");
   assert.deepEqual(dependency.on, { pull_request: { types: prEvents } });

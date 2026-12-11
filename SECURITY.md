@@ -52,6 +52,9 @@ Limits of that promise:
   workflows, which a test enforces. `actions/github-script`, used only by the
   scaffolded workflows, is not watched automatically; it is checked by hand
   before each release.
+- The gitleaks binary used by the secret scan workflow is pinned by version and
+  SHA-256 and is not watched by Dependabot; it is also checked by hand before
+  each release.
 
 | Severity (GitHub advisory / CVSS) | Fixed within |
 |---|---|

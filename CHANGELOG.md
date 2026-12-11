@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- PR と main への push で gitleaks を実行し、checkout したコミットから辿れる履歴の秘密情報を検査する
+  （`.github/workflows/secret-scan.yml`）。この公開リポジトリの GitHub secret scanning は提供元の決まった
+  形式しか検出しないため、その他の形式を補う。gitleaks はリリースのバイナリを版と SHA-256 で固定し、
+  検出した値はログに出さない。リポジトリ内の `.gitleaks.toml`・`gitleaks:allow`・`.gitattributes` では
+  検出を消せず、`.gitleaksignore` があると失敗する。既定の規則が外すパス（lockfile、`node_modules/`
+  など）と検査しない対象は `docs/quality-gates.md` に記載した。
+- Pull requests and pushes to main now run gitleaks over the history reachable from the checked-out
+  commit (`.github/workflows/secret-scan.yml`). GitHub secret scanning on this public repository
+  only matches provider patterns, so gitleaks covers other common forms. The gitleaks release binary
+  is pinned by version and SHA-256, and detected values are redacted from the log. An in-repo
+  `.gitleaks.toml`, `gitleaks:allow` comment or `.gitattributes` cannot suppress a finding, and a
+  `.gitleaksignore` fails the scan. The paths the default rules skip (lockfiles, `node_modules/`
+  and others) and what is not scanned are listed in `docs/quality-gates_en.md`.
+
 ### Fixed
 
 - `specproof-implement` と `specproof-bootstrap` が案内する E2E の README の節に、KMP の
