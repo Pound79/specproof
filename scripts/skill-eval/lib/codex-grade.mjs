@@ -138,9 +138,13 @@ export function gradeRun(spec, runDir, events = parseEvents(readRunFile(join(run
       return reads > 0 ? reads : null;
     }
     if (leaf.tool === "Edit" || leaf.tool === "Write") {
+      // 行うべき操作（min）の証拠は、書いた結果が作業場所に通常のファイルとして残っているパスだけ。消した・
+      // symlink に変えたパスを「書いた」に数えない。禁止の項目（max）は、削除も禁じた変更として数える。
+      const required = (leaf.min ?? 0) > 0;
+      const candidates = required ? [...written].filter((rel) => entries.get(rel)?.kind === "file") : [...written];
       if (leaf.path !== undefined) {
         const regex = new RegExp(`(?:${leaf.path})$`, "u");
-        return [...written].filter((rel) => regex.test(rel.startsWith("/") ? rel : `/${rel}`)).length;
+        return candidates.filter((rel) => regex.test(rel.startsWith("/") ? rel : `/${rel}`)).length;
       }
       if (leaf.input !== undefined) {
         // 書いた中身はイベントに無いので、実行の後の中身に当てる。当てられない中身があれば、0 件を確かめられない。
@@ -153,7 +157,7 @@ export function gradeRun(spec, runDir, events = parseEvents(readRunFile(join(run
         }).length;
         return hits === 0 && unknown > 0 ? null : hits;
       }
-      return written.size;
+      return candidates.length;
     }
     return null;
   };

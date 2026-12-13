@@ -315,6 +315,26 @@ test("gradeRun escapes a newline in a created file name", () => {
   assert.equal(verdicts(gradeRun(spec, plain))["no-new-feature"], true);
 });
 
+test("a removed file is not evidence that it was written, but is still a forbidden change", () => {
+  const removal = {
+    ...spec,
+    graderSpecs: {
+      "updates-a": { type: "tool", tool: "Write", path: "/a\\.feature", min: 1 },
+      "edits-a": { type: "tool", tool: "Edit", path: "/a\\.feature", min: 1 },
+      "no-a-edit": { type: "tool", tool: "Edit", path: "/a\\.feature", max: 0 },
+    },
+  };
+  const { "a.feature": _removed, ...rest } = fixture;
+  const removedEvent = line({ type: "item.completed", item: { id: "1", type: "file_change", changes: [{ path: "/w/ws/a.feature", kind: "delete" }], status: "completed" } });
+  for (const events of ["", removedEvent]) {
+    const result = verdicts(gradeRun(removal, makeRun({ files: rest, events })));
+    assert.deepEqual(result, { "updates-a": false, "edits-a": false, "no-a-edit": false });
+  }
+  // 対: 中身を書き換えて残したファイルは、書いた証拠になる。
+  const updated = verdicts(gradeRun(removal, makeRun({ files: { ...fixture, "a.feature": "Feature: b\n" } })));
+  assert.deepEqual(updated, { "updates-a": true, "edits-a": true, "no-a-edit": false });
+});
+
 test("gradeRun counts file_change events even when the state does not show them", () => {
   const events = line({ type: "item.completed", item: { id: "1", type: "file_change", changes: [{ path: "/any/ws/src/x.mjs", kind: "update" }], status: "completed" } });
   const dir = makeRun({ files: fixture, events });
