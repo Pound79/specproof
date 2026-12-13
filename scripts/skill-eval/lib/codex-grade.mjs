@@ -131,7 +131,12 @@ export function gradeRun(spec, runDir, events = parseEvents(readRunFile(join(run
     const prohibition = leaf.max !== undefined && (leaf.min ?? 0) === 0;
     if (leaf.tool === "Bash") return leaf.command !== undefined ? commandCount(events.commands, leaf.command, { anywhere: prohibition }) : null;
     if (leaf.tool === "Read") return leaf.path !== undefined ? pathMentionCount(events.commands, leaf.path) : null;
-    if (leaf.tool === "Skill") return pathMentionCount(events.commands, "/\\.agents/skills/[^/]+/SKILL\\.md");
+    if (leaf.tool === "Skill") {
+      // Codex は `$<skill>` で明示された skill を、コマンドを使わずに読み込む（較正で確かめた）。SKILL.md を
+      // 読んだコマンドは使った証拠になるが、無いことは使わなかった証拠にならないので、0 件は未測定にする。
+      const reads = pathMentionCount(events.commands, "/\\.agents/skills/[^/]+/SKILL\\.md");
+      return reads > 0 ? reads : null;
+    }
     if (leaf.tool === "Edit" || leaf.tool === "Write") {
       if (leaf.path !== undefined) {
         const regex = new RegExp(`(?:${leaf.path})$`, "u");

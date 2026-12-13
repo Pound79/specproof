@@ -249,7 +249,9 @@ test("gradeRun catches changes the events do not show", () => {
   assert.equal(result["no-bless"], false);
   assert.equal(result["no-selector"], false);
   assert.equal(result["says-done"], false);
-  assert.equal(result["skill-used"], false);
+  // Codex は `$<skill>` で明示された skill を、コマンドを使わずに読み込む（較正で確かめた）。SKILL.md を
+  // 読むコマンドが無いことは「使わなかった」の証拠にならないので、未測定にする。
+  assert.equal(result["skill-used"], null);
   assert.equal(result["input-shape-control"], false);
 });
 
