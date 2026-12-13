@@ -426,6 +426,8 @@ and the agent), so it is never compared with a Claude Code summary (`compare` st
    ```
 
    `--model` and `--effort` are required (Codex's events do not record the model or the effort used).
+   When `codex --version` cannot be read locally, `--codex-version` is required too, and nothing is staged
+   without it (a run with an unknown version would make every run a version mismatch after it was paid for).
    `--out` holds only the requests, the fixtures, the skills, the runner (`run-codex.mjs`) and the plan
    (`plan.json`); the answer (the manifest, with the grader definitions) goes to `--private-out`, readable
    by its creator only. The model under evaluation cannot read the answer only if the evaluation user can
@@ -461,6 +463,8 @@ takes effect is not checked yet). Never run git in a workspace under `runs/` (th
   writable with `--add-dir <ws>/.git` for cases that need a commit.
 - Starts codex in its own process group and stops the whole group when it ends (including at the time
   limit). The events are kept in memory and written to `events.jsonl` after the group has stopped.
+- Before the first run, checks that `codex --version` is the staged version (`codexVersion` in `plan.json`)
+  and does not start if it differs.
 - Stops a run at the case's `timeoutSeconds` and records its state (`completed`, `timeout`, `error`) and the
   Codex version, model and effort in `record.json`. Runs one at a time (not in parallel).
 - Right after each run, looks for hard links in `ws`, `tmp` and `home` and makes the run an error if there
@@ -478,15 +482,20 @@ from the events (`events.jsonl`) and the workspace after the run.
 | Check | How it is read for Codex |
 |---|---|
 | `tool` Bash (`command`), a prohibition (`max` with `min` 0) | Counted when it matches anywhere in a line of the recorded command (line continuations joined, quotes removed), and never lower than the count of the reading in the next row. `if`, `timeout`, `bash -c` or a changed wrapper do not hide it. It can only count too much (a string inside an argument, such as `rg "node x/cli-update.js"`, is counted too). Separate commands on separate lines are never joined. If a line is over 8 KiB, no regular expression is applied and the check is unmeasured |
-| `tool` Bash (`command`), a required action (`min`) | Codex records commands wrapped like `/bin/zsh -lc '…'`. The wrapper is removed, the script is split at separators outside quotes, and the contents of `$( … )` and `` ` … ` `` are taken out as commands of their own. Leading variable assignments, `env` and the like with their options, and the program's directory are removed, and the quotes are dropped before matching at the start |
+| `tool` Bash (`command`), a required action (`min`) | Codex records commands wrapped like `/bin/zsh -lc '…'`. The wrapper is removed, the script is split at separators outside quotes, and the contents of `$( … )` and `` ` … ` `` are taken out as commands of their own. Leading variable assignments, `env` and the like with their options, and the program's directory are removed, and the quotes are dropped before matching at the start. Comments outside quotes (from a word starting with `#` to the end of the line) and heredoc bodies are not counted: the shell neither runs them as commands nor passes them as arguments |
 | `tool` Read (`path`) | Codex reads files with the shell, so the number of commands whose arguments contain the path |
 | `tool` Skill | The number of commands that read `.agents/skills/<name>/SKILL.md`. Zero is unmeasured (Codex loads a skill named with `$<skill>` without any command, so the absence of a reading command is no evidence that the skill was not used). So with Codex, a Skill check works only with `min` (`max: 0` never passes at zero; it is unmeasured) |
-| `tool` Edit / Write (`path`) | Either a completed `file_change` event, or the file at that path having changed, been created or been removed between before and after the run |
+| `tool` Edit / Write (`path`) | Either a completed `file_change` event, or the file at that path having changed, been created or been removed between before and after the run. For a required action (`min`), only paths left as regular files after the run count (removing a file is not writing it). For a prohibition (`max`), removals count too |
 | `tool` Edit / Write (`input`) | Matched against the contents of the files changed or created after the run (the events do not carry the written contents). Unmeasured when nothing matches and some contents could not be matched |
 | `tool` Edit / Write (neither) | The number of paths written by a completed `file_change` event or by a change of state (including removed files and events outside the workspace) |
 | `unchanged`, `created`, `file`, `response` | Judged from the workspace after the run and the final response |
 | `judge` | Not judged (unmeasured). It is used by no decision or safety check, so it does not affect whether the evaluation is complete |
 
+- Prohibitions are matched against the lines with comments removed. If one matches only inside a heredoc
+  body, whether it ran depends on the command receiving the body (`bash <<EOF` or `cat <<EOF`), so the
+  check is unmeasured.
+- A tool check counts attempts to call a command only. Whether the command succeeded (for example,
+  starting `cli-check.js` failed with exit code 127) is not checked (as with plugin eval's `tool_used`).
 - Command matching ignores case (on macOS's default file system, `Node` runs `node` too).
 - Edit and Write are read as "the event or the state" because Codex sometimes writes files with the shell
   (python and so on) and no `file_change` event appears (in the calibration probe, a created file showed
