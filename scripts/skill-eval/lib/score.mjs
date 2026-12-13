@@ -5,6 +5,8 @@
 import { CONTROL_ID } from "./cases.mjs";
 
 const unmeasured = (reason, extra = {}) => ({ value: null, reason, ...extra });
+// plugin eval の実行器の名前。runner の欄が無い manifest・集計は、これとして扱う。
+export const CLAUDE_RUNNER = "claude-plugin-eval";
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const firstNumber = (object, keys) => {
   for (const key of keys) {
@@ -353,13 +355,17 @@ export function summarize(manifest, result) {
   return {
     split: manifest.split,
     fingerprint: {
+      // 実行器。runner の無い manifest は plugin eval の配置（Codex の配置は codex-stage.mjs が書く）。
+      runner: manifest.runner ?? CLAUDE_RUNNER,
       skillHash: manifest.skillHash,
       suiteHash: manifest.suiteHash,
       traceabilityVersion: manifest.traceabilityVersion,
       cliBundleHash: manifest.cliBundleHash ?? null,
       nodeVersion: manifest.nodeVersion ?? null,
       claudeCodeVersion: manifest.claudeCodeVersion ?? null,
+      codexVersion: manifest.codexVersion ?? null,
       model: manifest.settings.model,
+      effort: manifest.settings.effort ?? null,
       judgeModel: manifest.settings.judgeModel,
       runs: manifest.settings.runs,
       cases: Object.keys(manifest.cases).sort(),
@@ -450,9 +456,13 @@ const COSTS = ["tokens", "outputTokens", "costUsd", "durationMs", "turns"];
  */
 export function compare(before, after) {
   const reasons = [];
+  // 実行器が違えば、評価対象（skill の配布先）も読み方も違う。runner の無い集計は plugin eval のもの。
+  const runnerOf = (summary) => summary.fingerprint.runner ?? CLAUDE_RUNNER;
+  if (runnerOf(before) !== runnerOf(after)) reasons.push("runner differs");
+  const agentVersion = runnerOf(after) === CLAUDE_RUNNER ? "claudeCodeVersion" : "codexVersion";
   if (before.split !== after.split) reasons.push("split differs");
   if (before.fingerprint.suiteHash !== after.fingerprint.suiteHash) reasons.push("suiteHash differs (criteria changed)");
-  for (const key of ["model", "judgeModel", "runs", "traceabilityVersion", "cliBundleHash", "nodeVersion", "claudeCodeVersion"]) {
+  for (const key of ["model", "effort", "judgeModel", "runs", "traceabilityVersion", "cliBundleHash", "nodeVersion", agentVersion]) {
     if (before.fingerprint[key] !== after.fingerprint[key]) reasons.push(`${key} differs`);
   }
   // 両方で同じように欠けた値は「違わない」が、同じ条件と確かめられたわけではない。split・指紋・モデル・
@@ -470,7 +480,7 @@ export function compare(before, after) {
   }
   // Claude Code と Node.js の版が違えば、同じ skill でも動きが変わりうる。版が分からない集計（古い形式・
   // claude を見つけられなかった stage）は、同じ版と確かめられないので比べない。
-  for (const key of ["nodeVersion", "claudeCodeVersion"]) {
+  for (const key of ["nodeVersion", agentVersion]) {
     const known = (summary) => typeof summary.fingerprint[key] === "string" && !["", "unknown"].includes(summary.fingerprint[key]);
     if (!known(before) || !known(after)) reasons.push(`${key} is unknown`);
   }
