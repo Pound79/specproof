@@ -459,10 +459,13 @@ export function compare(before, after) {
   // 実行器が違えば、評価対象（skill の配布先）も読み方も違う。runner の無い集計は plugin eval のもの。
   const runnerOf = (summary) => summary.fingerprint.runner ?? CLAUDE_RUNNER;
   if (runnerOf(before) !== runnerOf(after)) reasons.push("runner differs");
-  const agentVersion = runnerOf(after) === CLAUDE_RUNNER ? "claudeCodeVersion" : "codexVersion";
+  const claude = runnerOf(after) === CLAUDE_RUNNER;
+  const agentVersion = claude ? "claudeCodeVersion" : "codexVersion";
+  // effort は Codex の実行器だけが記録する。plugin eval の集計では比べない（版によって欄の有無が違う）。
+  const runnerKeys = claude ? [] : ["effort"];
   if (before.split !== after.split) reasons.push("split differs");
   if (before.fingerprint.suiteHash !== after.fingerprint.suiteHash) reasons.push("suiteHash differs (criteria changed)");
-  for (const key of ["model", "effort", "judgeModel", "runs", "traceabilityVersion", "cliBundleHash", "nodeVersion", agentVersion]) {
+  for (const key of ["model", ...runnerKeys, "judgeModel", "runs", "traceabilityVersion", "cliBundleHash", "nodeVersion", agentVersion]) {
     if (before.fingerprint[key] !== after.fingerprint[key]) reasons.push(`${key} differs`);
   }
   // 両方で同じように欠けた値は「違わない」が、同じ条件と確かめられたわけではない。split・指紋・モデル・
@@ -470,7 +473,9 @@ export function compare(before, after) {
   const isName = (value) => typeof value === "string" && value !== "";
   const present = {
     split: (summary) => isName(summary.split),
-    ...Object.fromEntries(["suiteHash", "skillHash", "model", "judgeModel", "traceabilityVersion", "cliBundleHash"].map((key) => [key, (summary) => isName(summary.fingerprint[key])])),
+    ...Object.fromEntries(
+      ["suiteHash", "skillHash", "model", ...runnerKeys, "judgeModel", "traceabilityVersion", "cliBundleHash"].map((key) => [key, (summary) => isName(summary.fingerprint[key])]),
+    ),
     runs: (summary) => Number.isInteger(summary.fingerprint.runs) && summary.fingerprint.runs >= 1,
     // ケースの一覧が両方で欠けると、走らせたケースの集合を比べられない。
     cases: (summary) => Array.isArray(summary.fingerprint.cases) && summary.fingerprint.cases.length > 0,

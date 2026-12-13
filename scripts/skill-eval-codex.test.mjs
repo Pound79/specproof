@@ -513,6 +513,24 @@ test("compare does not compare a Codex evaluation with a Claude Code one", () =>
   const otherEffort = structuredClone(codex);
   otherEffort.fingerprint.effort = "low";
   assert.throws(() => compare(codex, otherEffort), /effort differs/);
+  const noEffort = structuredClone(codex);
+  noEffort.fingerprint.effort = null;
+  assert.throws(() => compare(codex, noEffort), /effort is missing/);
+});
+
+test("compare still compares a Claude Code summary made before the runner and effort fields existed", () => {
+  const manifest = manifestFor({ d01: caseSpec });
+  const current = summarize(manifest, codexResults(manifest, makeOut([{ status: "completed", exitCode: 0, durationMs: 1 }])));
+  // 新しい版の Claude の集計: runner は claude-plugin-eval、effort と codexVersion は null。
+  const newer = structuredClone(current);
+  Object.assign(newer.fingerprint, { runner: "claude-plugin-eval", effort: null, codexVersion: null, claudeCodeVersion: "2.1.346 (Claude Code)" });
+  // 古い版の Claude の集計: その欄が無い。
+  const older = structuredClone(newer);
+  delete older.fingerprint.runner;
+  delete older.fingerprint.effort;
+  delete older.fingerprint.codexVersion;
+  assert.equal(compare(older, newer).sameTarget, true);
+  assert.equal(compare(newer, older).sameTarget, true);
 });
 
 // --- 配置 ---
