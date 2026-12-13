@@ -92,6 +92,36 @@ Every decision that matters is yours. The AI proposes; you approve.
   what a person checks; the scenario census (`specproof-stats --strict`)
   is a done gate you can put in an acceptance checklist.
 
+## What specproof does not do
+
+specproof covers where expected values come from and how divergence is
+detected. It has no machinery of its own for running tests.
+
+- **It has no test runner.** The adapter's runner (playwright-bdd,
+  flutter_gherkin, Cucumber Android) executes the scenarios. Locators, waits,
+  parallelism and reports belong to the runner. The skills call the runner
+  through the configured commands and report its result unchanged. Support
+  for another runner comes from
+  [adding an adapter](docs/adapter-contract_en.md#6-adding-an-adapter).
+- **It does not certify GREEN.** `specproof-check` and `specproof-stats` are
+  static checks. Whether a scenario actually passed comes from the runner's
+  results.
+- **It does not let AI judgment set pass or fail.** For automated scenarios,
+  step assertions and the runner decide the result. For `@human` scenarios, a
+  person's recorded check decides it. AI drafts features, steps and
+  implementation, diagnoses failures and points out implementations tailored
+  to the tests, but that judgment never stands in for the result. SHA-256
+  detects divergence, and a person decides which side is authoritative when
+  spec and implementation disagree.
+- **It does not make a failing scenario pass by changing what it expects.**
+  Expected values in a feature come from the spec and are not rewritten to
+  match the implementation. When the expected behavior is missing, the product
+  changes. On the test side, the skills fix only step mistakes (a wrong
+  locator, a missing wait): they do not weaken assertions, and nothing repairs
+  tests at run time (self-healing). When an implementation change alters
+  observable behavior, the question of which side is authoritative goes back
+  to a person.
+
 ## Two ways to work
 
 | Mode | You have | Entry skill | What happens |

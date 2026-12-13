@@ -50,6 +50,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Playwright scaffold README now lists the locator order (role, label, text, test id) and how
   to wait, and explains that scenarios sharing a saved login state also share server-side state,
   which causes order-dependent and retry failures, with ways to avoid it.
+- README に「specproof がやらないこと」を足した（テストランナーを持たない、GREEN を認定しない、
+  AI の判断で合否を付けない、落ちたシナリオを期待値を変えて通さない）。方法論には、再生成を禁じる背景になる研究への参照と、
+  入力バリエーションが見ない失敗（実装を壊しても落ちないテスト）に対する mutation testing の
+  位置づけを足した。
+- The README now has a "What specproof does not do" section (it has no test runner, does not
+  certify GREEN, does not let AI judgment set pass or fail, and does not make a failing scenario pass
+  by changing what it expects). The methodology now cites research behind
+  the regeneration ban and explains where mutation testing fits for the failure that varying inputs
+  does not reveal, a test that still passes when the product is broken.
 
 ### Fixed
 
