@@ -57,10 +57,29 @@ function cleanScript(script) {
   const pending = [];
   let quote = null;
   let index = 0;
-  // 語の先頭: 空白か、コマンドの区切りの直後（`${#x}` の # は語の先頭ではない）。
-  const atWordStart = () => code === "" || /[\s;&|()]$/.test(code);
+  // 語の先頭: 空白か、コマンドの区切りの直後。`${#x}` と、`$(…)#`・`$((…))#` の # は同じ語の一部で、語の
+  // 先頭ではない（閉じ括弧の直後を先頭としない）。
+  const atWordStart = () => code === "" || /[\s;&|(]$/.test(code);
   while (index < script.length) {
     const char = script[index];
+    // $'…'（ANSI-C の引用）の中では、\' を含むバックスラッシュの組はエスケープで、引用を閉じない。
+    if (quote === "$'") {
+      if (char === "\\" && index + 1 < script.length) {
+        code += char + script[index + 1];
+        index += 2;
+        continue;
+      }
+      code += char;
+      if (char === "'") quote = null;
+      index += 1;
+      continue;
+    }
+    if (quote === null && char === "$" && script[index + 1] === "'") {
+      quote = "$'";
+      code += "$'";
+      index += 2;
+      continue;
+    }
     if (quote === "'") {
       code += char;
       if (char === "'") quote = null;
@@ -85,8 +104,12 @@ function cleanScript(script) {
       continue;
     }
     if (char === "#" && atWordStart()) {
+      // コメントは code から外すが、捨てずに hidden に入れる。ここの判定が shell とずれて、実行するコマンドを
+      // コメントと見なしても、禁止の項目は合格でなく未測定に倒れる（commandCount）。
       const newline = script.indexOf("\n", index);
-      index = newline === -1 ? script.length : newline;
+      const end = newline === -1 ? script.length : newline;
+      hidden.push(script.slice(index + 1, end));
+      index = end;
       continue;
     }
     if (char === "<" && script.startsWith("<<", index) && script[index + 2] !== "<") {

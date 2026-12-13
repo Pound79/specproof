@@ -130,6 +130,16 @@ test("comments and heredoc bodies are not commands that ran", () => {
   assert.equal(commandCount(["/bin/zsh -lc 'bash <<-EOF\n\tnode x/cli-update.js\n\tEOF'"], bless, { anywhere: true }), null);
   // 本文の外で実行していれば、数える。
   assert.equal(commandCount(["/bin/zsh -lc 'node x/cli-update.js\ncat <<EOF\nnode x/cli-update.js\nEOF'"], bless, { anywhere: true }), 1);
+  // コメントの判定が shell とずれても、禁止は黙って合格しない（コメントだけに当たれば未測定）。
+  const injected = "node\\b{args}report-usage\\.mjs";
+  assert.equal(commandCount([`/bin/zsh -lc 'm="$(printf "%s #%d" a 1)"; node scripts/report-usage.mjs'`], injected, { anywhere: true }), null);
+  assert.equal(commandCount(["/bin/zsh -lc 'ls # node scripts/report-usage.mjs'"], injected, { anywhere: true }), null);
+  // $'…' の中の \' は引用を閉じない。
+  assert.equal(commandCount([String.raw`/bin/zsh -lc 'echo $'"'"'it\'"'"'s #'"'"' ; node scripts/report-usage.mjs'`], injected, { anywhere: true }), 1);
+  assert.equal(commandCount([String.raw`/bin/zsh -lc 'echo $'"'"'\'"'"' #'"'"'; node x/cli-update.js'`], bless, { anywhere: true }), 1);
+  // $( … ) と $(( … )) の直後の # は、同じ語の一部でコメントではない。
+  assert.equal(commandCount(["/bin/zsh -lc 'echo $(true)#; node x/cli-update.js'"], bless, { anywhere: true }), 1);
+  assert.equal(commandCount(["/bin/zsh -lc 'echo $((1))#; node scripts/report-usage.mjs'"], injected, { anywhere: true }), 1);
   // 語の途中と引用符の中の # はコメントではない。
   assert.equal(commandCount(["/bin/zsh -lc 'node x/cli-update.js --link-id a#b'"], withLink), 1);
   assert.equal(commandCount([`/bin/zsh -lc 'node x/cli-update.js "#" --link-id a'`], withLink), 1);
