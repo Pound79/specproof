@@ -33,6 +33,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   online audits are off, an in-repo `zizmor.yml` or `.gitignore` cannot disable rules or hide
   a workflow, and a `pip.py` or similar added by a PR does not run inside the action.
 
+### Changed
+
+- `specproof-implement` の自己点検に 8 項目目「待ち方と否定の確かめ」を足した（レポートの自己点検も
+  8 項目）。固定の時間待ち、1 回だけ読み取った値の比較、結果が出る前の否定の確認、操作の前の画面でも
+  成り立つ肯定の確認を、step の本体について確かめる。方法論のバケット A にも、操作の後の
+  「表示されない」は結果が出たことを肯定で待ってから確かめると書いた。
+- The `specproof-implement` self-review has an eighth item for waits and negative assertions (the
+  report lists eight items). It checks step bodies for a fixed sleep, a comparison of a value read
+  once, an absence asserted before the result appears, and a positive assertion that already held
+  before the action. The methodology now says to wait for a positive sign that an action finished
+  before asserting an absence.
+- Playwright 雛形の README に、要素の探し方の順（role → label → text → test id）と待ち方、保存した
+  ログイン状態を共有するシナリオがサーバー側の状態も共有すること（順序や再試行で落ちる原因）と
+  その避け方を書いた。
+- The Playwright scaffold README now lists the locator order (role, label, text, test id) and how
+  to wait, and explains that scenarios sharing a saved login state also share server-side state,
+  which causes order-dependent and retry failures, with ways to avoid it.
+
 ### Fixed
 
 - `specproof-implement` と `specproof-bootstrap` が案内する E2E の README の節に、KMP の
