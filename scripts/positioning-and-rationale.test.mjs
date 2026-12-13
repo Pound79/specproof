@@ -26,6 +26,8 @@ test("README は、specproof がやらないことを、skill の実際の手順
   assert.equal(ja.length, 4);
   const runnerJa = bullet(ja, "テストランナーを持たない。");
   assert.match(runnerJa, /シナリオを実行するのは adapter のランナー/);
+  // playwright-bdd は feature を Playwright のテストに変換するだけで、実行は Playwright Test が行う。
+  assert.match(runnerJa, /Playwright Test（playwright-bdd が feature をテストに変換する）/);
   // skill は smoke を流すので、「実行しない」とは書かない。
   assert.match(runnerJa, /skill は設定されたコマンドでランナーを呼び、結果をそのまま報告する/);
   assert.match(runnerJa, /docs\/adapter-contract\.md#6-/);
@@ -51,7 +53,8 @@ test("README は、specproof がやらないことを、skill の実際の手順
   assert.equal(en.length, 4);
   const runnerEn = bullet(en, "It has no test runner.");
   assert.match(runnerEn, /adapter's runner/);
-  assert.match(runnerEn, /call the runner\s+through the configured commands and report its result unchanged/);
+  assert.match(runnerEn, /Playwright Test, with playwright-bdd converting features\s+into tests/);
+  assert.match(runnerEn, /call the\s+runner through the configured commands and report its result unchanged/);
   assert.match(runnerEn, /docs\/adapter-contract_en\.md#6-adding-an-adapter/);
   const greenEn = bullet(en, "It does not certify GREEN.");
   assert.match(greenEn, /static checks/);

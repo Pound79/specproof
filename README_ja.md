@@ -89,8 +89,9 @@ config を書く必要も、scaffold を実行する必要も、フラグを覚�
 
 specproof が扱うのは「期待値をどこから取り、ずれをどう検知するか」。テストを動かす仕組みは持たない。
 
-- **テストランナーを持たない。** シナリオを実行するのは adapter のランナー（playwright-bdd、
-  flutter_gherkin、Cucumber Android）。要素の探し方、待ち方、並列実行、レポートは
+- **テストランナーを持たない。** シナリオを実行するのは adapter のランナー（Web は
+  Playwright Test（playwright-bdd が feature をテストに変換する）、ほかは flutter_gherkin、
+  Cucumber Android）。要素の探し方、待ち方、並列実行、レポートは
   ランナーの担当。skill は設定されたコマンドでランナーを呼び、結果をそのまま報告する。
   別のランナーへの対応は
   [adapter の追加](docs/adapter-contract.md#6-新しいアダプタの追加現状の拡張手順)で行う。

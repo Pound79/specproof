@@ -97,11 +97,12 @@ Every decision that matters is yours. The AI proposes; you approve.
 specproof covers where expected values come from and how divergence is
 detected. It has no machinery of its own for running tests.
 
-- **It has no test runner.** The adapter's runner (playwright-bdd,
-  flutter_gherkin, Cucumber Android) executes the scenarios. Locators, waits,
-  parallelism and reports belong to the runner. The skills call the runner
-  through the configured commands and report its result unchanged. Support
-  for another runner comes from
+- **It has no test runner.** The adapter's runner executes the scenarios: on
+  the web that is Playwright Test, with playwright-bdd converting features
+  into tests, and elsewhere flutter_gherkin or Cucumber Android. Locators,
+  waits, parallelism and reports belong to the runner. The skills call the
+  runner through the configured commands and report its result unchanged.
+  Support for another runner comes from
   [adding an adapter](docs/adapter-contract_en.md#6-adding-an-adapter).
 - **It does not certify GREEN.** `specproof-check` and `specproof-stats` are
   static checks. Whether a scenario actually passed comes from the runner's
