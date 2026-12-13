@@ -136,7 +136,7 @@ function stageCodexCommand(values, entries) {
       const line = execFileSync("codex", ["--version"], { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "ignore"] }).trim().split(/\r?\n/)[0];
       if (isVersionText(line)) codexVersion = line;
     } catch {
-      // codex が無い・起動できない環境では unknown のまま（compare は unknown を含む集計を比べない）。
+      // codex が無い・起動できない環境では unknown のまま。stageCodex が --codex-version を求めて止まる。
     }
   }
   const { out, privateOut, manifest, command, stagedHash } = stageCodex({

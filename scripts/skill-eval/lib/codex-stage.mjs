@@ -62,6 +62,10 @@ export function stageCodex({ repoRoot, suiteRoot, split, entries, out: outDir, p
   if (!EFFORT.test(options.effort ?? "")) throw new Error("skill-eval: --effort is required for the codex runner (lowercase letters)");
   const runs = options.runs ?? 3;
   if (!Number.isInteger(runs) || runs < 1) throw new Error("skill-eval: runs must be a positive integer");
+  // 版が分からないまま配置すると、課金した後で score が全部の実行を版の不一致にする。先に止める。
+  if (typeof versions?.codexVersion !== "string" || versions.codexVersion === "" || versions.codexVersion === "unknown") {
+    throw new Error("skill-eval: the codex version is unknown; pass --codex-version with the output of codex --version in the evaluation environment");
+  }
   if (privateDir === undefined) throw new Error("skill-eval: --private-out is required for the codex runner (the manifest must stay out of the evaluation directory)");
   const out = assertOutside(repoRoot, outDir);
   const privateOut = assertOutside(repoRoot, privateDir);
@@ -93,7 +97,8 @@ export function stageCodex({ repoRoot, suiteRoot, split, entries, out: outDir, p
     planCases[caseDef.id] = { timeoutSeconds: caseDef.timeoutSeconds };
   }
 
-  const plan = { runner: CODEX_RUNNER, model: options.model, effort: options.effort, runs, cases: planCases };
+  // 実行器は codexVersion を、最初の実行の前に `codex --version` と照らす（違えば始めない）。
+  const plan = { runner: CODEX_RUNNER, model: options.model, effort: options.effort, codexVersion: versions.codexVersion, runs, cases: planCases };
   writeFileSync(join(out, "plan.json"), `${JSON.stringify(plan, null, 2)}\n`);
   copyFileSync(join(here, "codex-runner.mjs"), join(out, "run-codex.mjs"));
 

@@ -560,6 +560,16 @@ test("stageCodex refuses a private directory inside the evaluation directory", (
   assert.throws(() => stageCodex({ ...args, out: join(base, "eval3"), privateOut: join(base, "p3"), options: { runs: 1, effort: "high" } }), /--model is required/);
 });
 
+test("stageCodex refuses an unknown codex version (a run would fail only after it was paid for)", () => {
+  const base = temp();
+  const entries = loadSplit(suiteRoot, "dev").filter((entry) => entry.caseDef.id === "d01");
+  const args = { repoRoot, suiteRoot, split: "dev", entries, out: join(base, "eval"), privateOut: join(base, "p"), options: { runs: 1, model: "m", effort: "high" } };
+  assert.throws(() => stageCodex({ ...args, versions: { nodeVersion: "v", codexVersion: "unknown" } }), /--codex-version/);
+  stageCodex({ ...args, versions: { nodeVersion: "v", codexVersion: "codex-cli 0.170.0" } });
+  // 実行器は、配置した版を計画で受け取り、最初の実行の前に照らす。
+  assert.equal(JSON.parse(readFileSync(join(base, "eval", "plan.json"), "utf8")).codexVersion, "codex-cli 0.170.0");
+});
+
 test("stageCodex keeps the manifest readable by its owner only", () => {
   const base = temp();
   const entries = loadSplit(suiteRoot, "dev").filter((entry) => entry.caseDef.id === "d01");
@@ -594,7 +604,7 @@ else {
 }
 `;
 
-function makeRunnerOut({ prompt, timeoutSeconds }) {
+function makeRunnerOut({ prompt, timeoutSeconds, codexVersion = "codex-cli 9.9.9" }) {
   // 実行器は自分の場所を実体のパスで受け取る（macOS の /tmp は /private/tmp への symlink）。
   const base = realpathSync(temp());
   const out = join(base, "eval");
@@ -603,7 +613,7 @@ function makeRunnerOut({ prompt, timeoutSeconds }) {
   mkdirSync(join(out, "skills", "specproof-sync"), { recursive: true });
   mkdirSync(join(out, "fixtures", "d01"), { recursive: true });
   mkdirSync(bin);
-  writeFileSync(join(out, "plan.json"), JSON.stringify({ runner: CODEX_RUNNER, model: "m-1", effort: "high", runs: 1, cases: { d01: { timeoutSeconds } } }));
+  writeFileSync(join(out, "plan.json"), JSON.stringify({ runner: CODEX_RUNNER, model: "m-1", effort: "high", codexVersion, runs: 1, cases: { d01: { timeoutSeconds } } }));
   writeFileSync(join(out, "cases", "d01", "prompt.txt"), prompt);
   writeFileSync(join(out, "skills", "specproof-sync", "SKILL.md"), "skill\n");
   writeFileSync(join(out, "fixtures", "d01", "specproof.config.yaml"), "x: 1\n");
@@ -668,6 +678,14 @@ test("the runner accepts the skills Codex installs itself and records them", () 
   assert.equal(result.status, 0, result.stderr);
   const record = JSON.parse(readFileSync(join(out, "runs", "d01", "1", "record.json"), "utf8"));
   assert.deepEqual(record.systemSkills, ["skill-creator"]);
+});
+
+test("the runner refuses to start when codex is not the version that was staged", () => {
+  const { out, run } = makeRunnerOut({ prompt: "$specproof-sync\n", timeoutSeconds: 30, codexVersion: "codex-cli 0.170.0" });
+  const result = run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /codex-cli 9\.9\.9/);
+  assert.throws(() => statSync(join(out, "runs", "d01")));
 });
 
 test("the runner refuses a CODEX_HOME that holds instructions, skills or rules", () => {

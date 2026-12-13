@@ -48,7 +48,11 @@ const systemSkills = existsSync(join(skillsHome, SYSTEM_SKILLS))
       .sort()
   : [];
 const codex = findExecutable("codex");
-const codexVersion = spawnSync(codex, ["--version"], { encoding: "utf8" }).stdout.trim();
+const codexVersion = (spawnSync(codex, ["--version"], { encoding: "utf8" }).stdout ?? "").trim().split(/\r?\n/)[0];
+// 配置した版と違えば、課金する前に止める（score は版の違う実行を全部エラーにする）。
+if (codexVersion !== plan.codexVersion) {
+  throw new Error(`run-codex: codex --version is "${codexVersion}", but the evaluation was staged for "${plan.codexVersion}" (stage again with --codex-version)`);
+}
 const basePath = [dirname(process.execPath), "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(delimiter);
 // 書いた記録と作業場所の指紋。全部の実行の後に照らし直し、runs/integrity.json に書く（後の実行に書き換え
 // られていないか）。
