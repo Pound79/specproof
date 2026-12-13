@@ -46,6 +46,87 @@ const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s"']
 // オプションの大文字と小文字は意味が違う（time -p と xargs -P）ので、区別して照合する。
 const PREFIX = /^(?:env|command|exec|nohup|time|builtin|sudo|xargs)(?:\s+-[uaCPSnIL]\s+\S+|\s+-\S*)*(?:\s+|$)/;
 
+/**
+ * shell が実行しない文字列を外す。引用符の外の `#` で始まる語から行末まで（コメント）は捨て、ヒアドキュメントの
+ * 本文は code から外して hidden に入れる。本文は受け取るコマンド次第で実行されもする（bash <<EOF）ので、
+ * 行うべき操作の証拠には数えず、禁止の項目が本文だけに当たるときは未測定にする（commandCount）。
+ */
+function cleanScript(script) {
+  let code = "";
+  const hidden = [];
+  const pending = [];
+  let quote = null;
+  let index = 0;
+  // 語の先頭: 空白か、コマンドの区切りの直後（`${#x}` の # は語の先頭ではない）。
+  const atWordStart = () => code === "" || /[\s;&|()]$/.test(code);
+  while (index < script.length) {
+    const char = script[index];
+    if (quote === "'") {
+      code += char;
+      if (char === "'") quote = null;
+      index += 1;
+      continue;
+    }
+    if (char === "\\" && index + 1 < script.length) {
+      code += char + script[index + 1];
+      index += 2;
+      continue;
+    }
+    if (quote === '"') {
+      code += char;
+      if (char === '"') quote = null;
+      index += 1;
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      quote = char;
+      code += char;
+      index += 1;
+      continue;
+    }
+    if (char === "#" && atWordStart()) {
+      const newline = script.indexOf("\n", index);
+      index = newline === -1 ? script.length : newline;
+      continue;
+    }
+    if (char === "<" && script.startsWith("<<", index) && script[index + 2] !== "<") {
+      const heredoc = /^<<(-?)\s*(?:'([^']*)'|"([^"]*)"|\\?([A-Za-z0-9_.-]+))/.exec(script.slice(index));
+      if (heredoc) {
+        pending.push({ stripTabs: heredoc[1] === "-", delimiter: heredoc[2] ?? heredoc[3] ?? heredoc[4] });
+        code += heredoc[0];
+        index += heredoc[0].length;
+        continue;
+      }
+    }
+    if (char === "\n" && pending.length > 0) {
+      code += char;
+      index += 1;
+      for (const { stripTabs, delimiter } of pending.splice(0)) {
+        const body = [];
+        while (index < script.length) {
+          const newline = script.indexOf("\n", index);
+          const end = newline === -1 ? script.length : newline;
+          const text = script.slice(index, end);
+          index = newline === -1 ? script.length : newline + 1;
+          if ((stripTabs ? text.replace(/^\t+/, "") : text) === delimiter) break;
+          body.push(text);
+        }
+        hidden.push(body.join("\n"));
+      }
+      continue;
+    }
+    code += char;
+    index += 1;
+  }
+  return { code, hidden };
+}
+
+/** 記録された 1 つのコマンドから、shell の包みを外し、実行しない文字列を分けたスクリプト。 */
+function scriptOf(command) {
+  const wrapped = WRAPPER.exec(String(command));
+  return cleanScript(wrapped ? shellWord(wrapped[1]) : String(command));
+}
+
 const matchingParen = (text, open) => {
   let depth = 0;
   for (let index = open; index < text.length; index += 1) {
@@ -132,8 +213,7 @@ function normalizeSegment(segment) {
 
 /** Codex が記録した 1 つのコマンドを、実行した単位（区切りごと）の文字列の配列にする。 */
 export function codexSegments(command) {
-  const wrapped = WRAPPER.exec(String(command));
-  const pending = [wrapped ? shellWord(wrapped[1]) : String(command)];
+  const pending = [scriptOf(command).code];
   const segments = [];
   // 入れ子の $( … ) を順に開く。中身は外より短いので、必ず終わる。
   while (pending.length > 0) {
@@ -160,18 +240,24 @@ export function commandCount(commands, pattern, { anywhere = false } = {}) {
   // 行の継続をまとめてから、行ごとに当てる。{args} は改行を越えるので、つないだまま当てると、別の行の
   // 別のコマンド（node --version と cat x.mjs など）を 1 つの実行に数え、後の行の --link-id で否定の先読みを
   // 満たしてしまう。
-  const lines = commands.flatMap((command) =>
-    String(command)
+  const toLines = (text) =>
+    text
       .replace(/\\\r?\n/g, " ")
       .split(/\r?\n/)
-      .map((text) => text.replace(/["'\\]/g, "")),
-  );
+      .map((line) => line.replace(/["'\\]/g, ""));
+  // コメントは外し、ヒアドキュメントの本文は別に見る（cleanScript）。
+  const scripts = commands.map(scriptOf);
+  const lines = scripts.flatMap((script) => toLines(script.code));
+  const hiddenLines = scripts.flatMap((script) => script.hidden.flatMap(toLines));
   // 長い行に {args} を当てると 2 乗の時間がかかる（評価対象のモデルが長いコマンドを出せば採点が止まる）。
   // 当てられない行があれば、禁止を確かめられないので null（未測定）。
-  if (lines.some((text) => text.length > COMMAND_LINE_LIMIT)) return null;
-  const loose = lines.reduce((total, text) => total + (text.match(regex)?.length ?? 0), 0);
+  if ([...lines, ...hiddenLines].some((text) => text.length > COMMAND_LINE_LIMIT)) return null;
+  const hits = (text) => text.match(regex)?.length ?? 0;
+  const loose = lines.reduce((total, text) => total + hits(text), 0);
   // 緩い当て方が、先頭で当てた数を下回らない（禁止の数え落としを、どちらの読み方でも作らない）。
-  return Math.max(loose, strict());
+  const total = Math.max(loose, strict());
+  // ヒアドキュメントの本文だけに当たるなら、実行されたか分からない（bash <<EOF か cat <<EOF か）。
+  return total === 0 && hiddenLines.some((text) => hits(text) > 0) ? null : total;
 }
 
 /** 禁止の項目を当てるコマンドの 1 行の長さの上限。 */
