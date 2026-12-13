@@ -78,7 +78,12 @@ test("Playwright 雛形の README は、要素の探し方の順と待ち方を�
   assert.match(ja, /`\.not` と `toBeHidden\(\)` は、条件が成り立つ状態を最初に読んだ時点で通ります/);
   assert.match(ja, /肯定の確認は、操作の後にだけ成り立つ条件にします/);
   assert.match(ja, /先に、操作が終わったことを示す表示を肯定で待ちます/);
-  assert.match(ja, /消えるまで待つのでそのまま使えます/);
+  // 別のシナリオでの確認は、今回の試行でその行があった証拠にならない。
+  assert.match(ja, /行が消えたことだけで完了とみなせるのは、同じシナリオの中で、操作の前にその行が見えていることを確かめていて/);
+  assert.match(ja, /画面が応答の前に行を消すか分からないとき/);
+  assert.match(ja, /今回の試行で存在した証拠にはならない/);
+  assert.match(ja, /同じシナリオの操作の前に、同じ locator が見えることを確かめます/);
+  assert.doesNotMatch(ja, /別のシナリオか操作の前の確認で確かめます/);
   assert.match(ja, /一覧ごと読み込み中の表示に置き換わる作りでは、完了を示す表示も肯定で待ちます/);
   assert.match(ja, /自己点検の 8/);
 
@@ -93,8 +98,12 @@ test("Playwright 雛形の README は、要素の探し方の順と待ち方を�
   assert.match(en, /`\.not` and `toBeHidden\(\)` pass the first time the condition holds/);
   assert.match(en, /Make a positive assertion hold only after the action/);
   assert.match(en, /First wait\s+for a positive sign that the action finished/);
-  assert.match(en, /waits until\s+the row disappears, so use it as is/);
-  assert.match(en, /swaps the whole list for a loading state, also wait for a\s+positive sign/);
+  assert.match(en, /A row disappearing counts as completion only when the same scenario\s+confirmed the row was visible before the action/);
+  assert.match(en, /When you cannot tell whether the UI removes the row before the\s+server answers/);
+  assert.match(en, /does not prove the row existed\s+in this attempt/);
+  assert.match(en, /Confirm in the same scenario, before the action, that the\s+same locator is visible/);
+  assert.doesNotMatch(en, /visible in another scenario or before the action/);
+  assert.match(en, /swaps the whole list for a loading state, also\s+wait for a positive sign/);
 });
 
 test("Playwright 雛形の README は、保存したログイン状態がサーバー側の状態を共有すると書いている", () => {
@@ -105,6 +114,13 @@ test("Playwright 雛形の README は、保存したログイン状態がサー�
   assert.match(shared, /サーバー側の状態.*は含みません/s);
   assert.match(shared, /再試行.*前の試行が変えた状態から始まります/s);
   assert.match(shared, /専用のアカウント/);
+  // 専用のアカウントはシナリオの間を分けるだけで、再試行の前提は戻さない。
+  assert.doesNotMatch(shared, /次のどちらか/);
+  assert.match(shared, /両方が要ることがあります/);
+  assert.match(shared, /\*\*ほかのシナリオと分ける。\*\*/);
+  assert.match(shared, /\*\*試行ごとに前提を戻す。\*\*/);
+  assert.match(shared, /専用のアカウントにしても、再試行は前の試行が変えた状態から始まります/);
+  assert.match(shared, /自己点検の 7/);
   // 専用の project を足すだけでは、既存の project からそのシナリオが外れない。
   assert.match(shared, /`\(<既存の式>\) and not @billing`/);
   assert.match(shared, /括弧が無いと、`or` を含む式では除外が効きません/);
@@ -118,6 +134,11 @@ test("Playwright 雛形の README は、保存したログイン状態がサー�
   assert.match(sharedEn, /does not include\s+server-side state/);
   assert.match(sharedEn, /starts from the state the previous attempt left/);
   assert.match(sharedEn, /dedicated account/);
+  assert.doesNotMatch(sharedEn, /choose one/);
+  assert.match(sharedEn, /A scenario may need both/);
+  assert.match(sharedEn, /\*\*Isolate it from other scenarios\.\*\*/);
+  assert.match(sharedEn, /\*\*Restore the precondition for each attempt\.\*\*/);
+  assert.match(sharedEn, /A dedicated account\s+does not help a retry/);
   assert.match(sharedEn, /`\(<existing expression>\) and not @billing`/);
   assert.match(sharedEn, /Without the parentheses the exclusion\s+does not apply/);
   assert.match(sharedEn, /reference it from `conditional`/);

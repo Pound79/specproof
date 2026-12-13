@@ -107,9 +107,9 @@ that server-side state.
   scenario breaks the other scenarios that use the same login state.
 
 Scenarios that only read state can share a login state. For a scenario that
-changes state, choose one:
+changes state, treat the following two separately. A scenario may need both.
 
-- Use a dedicated account. Add a project to `projects[]` with its own
+- **Isolate it from other scenarios.** Use a dedicated account. Add a project to `projects[]` with its own
   `storageState` and `credentialsEnv` (the scaffold's `authed-admin` has the
   same shape).
   - Give the new project a dedicated tag in `tags` (for example `@billing`)
@@ -130,10 +130,15 @@ changes state, choose one:
     state file of a `setup: true` project is deleted after the run. Supply its
     credentials the same way as the existing account: `.env` locally and
     secrets in CI.
-- Create or restore the state for each attempt in the body of the prerequisite
-  step. Where that is not possible, stop before the action with a reason using
-  the guard in
-  [Protecting single-use seed data](#protecting-single-use-seed-data).
+- **Restore the precondition for each attempt.** A dedicated account
+  does not help a retry, which starts from the state the previous attempt left.
+  For example, when a change from the free plan to a paid plan succeeds and a
+  later assertion fails, the retry starts on the paid plan and waits for the
+  initial "free" state that never returns. Create or restore the state for each
+  attempt in the body of the prerequisite step. Where that is not possible,
+  stop before the action with a reason using the guard in
+  [Protecting single-use seed data](#protecting-single-use-seed-data)
+  (item 7 of the specproof-implement self-review).
 
 ### 4. (Optional) Create test users
 
@@ -311,14 +316,17 @@ Wait for results with assertions that retry until the condition holds, such as
 - `.not` and `toBeHidden()` pass the first time the condition holds. An
   absence that already held before the action, such as no error being shown,
   passes right after the action before the result is rendered. First wait
-  for a positive sign that the action finished. `toBeHidden()` on one row that
-  was visible before the action, while the list stays on screen, waits until
-  the row disappears, so use it as is. Where the UI removes the row before the
-  server answers, or swaps the whole list for a loading state, also wait for a
-  positive sign.
+  for a positive sign that the action finished. A row disappearing counts as completion only when the same scenario
+  confirmed the row was visible before the action and the list stays on screen
+  while that row alone disappears. `toBeHidden()` then waits until the row
+  disappears. When you cannot tell whether the UI removes the row before the
+  server answers, or when it swaps the whole list for a loading state, also
+  wait for a positive sign.
 - `toBeHidden()` and `.not.toBeVisible()` also pass when the locator matches no
-  element, so a wrong locator does not fail. Confirm that the same locator is
-  visible in another scenario or before the action.
+  element, so neither a wrong locator nor a row that was never there fails.
+  Seeing the same locator in another scenario does not prove the row existed
+  in this attempt. Confirm in the same scenario, before the action, that the
+  same locator is visible.
 - Make a positive assertion hold only after the action. Asserting the URL or
   heading that was already there passes even if the action did nothing.
 
