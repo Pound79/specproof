@@ -114,7 +114,7 @@ function runOnce(caseId, index) {
   // 秘匿にはならない（docs の「Codex の実行の環境」）。
   cpSync(join(here, "skills"), join(home, ".agents", "skills"), { recursive: true, verbatimSymlinks: true });
   // 作業場所で commit できるように、名義をリポジトリの設定に置く（HOME が空なので、全体の設定は無い）。
-  for (const [key, value] of [["user.name", "specproof eval"], ["user.email", "eval@example.invalid"]]) {
+  for (const [key, value] of [["user.name", "specproof eval"], ["user.email", "eval@example.com"]]) {
     spawnSync("git", ["-C", ws, "config", key, value], { stdio: "ignore" });
   }
   const args = [
