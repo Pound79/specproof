@@ -420,7 +420,7 @@ plugin eval を使えない環境（組織の管理設定で、shell を許し�
 - 環境変数は、HOME・CODEX_HOME・PATH・LANG・USER・LOGNAME と、実行ごとの TMPDIR だけを渡す。
 - `codex exec --json --ephemeral --ignore-user-config --ignore-rules -s workspace-write -c approval_policy="never"`
   に、`-c sandbox_workspace_write.exclude_slash_tmp=true` を付けて走らせる。書き込みは作業場所と実行ごとの
-  TMPDIR に限られ、ネットワークは無効。作業場所の `.git` は既定で読み取り専用なので、commit の要るケースの
+  TMPDIR に限られ、ネットワークは無効（Codex の資料の既定。閉じていることは未確認）。作業場所の `.git` は既定で読み取り専用なので、commit の要るケースの
   ために `--add-dir <ws>/.git` で書ける場所に足す。
 - codex を別のプロセスグループで起動し、終わったとき（打ち切りを含む）にグループごと止める。イベントは
   メモリに溜め、止めた後に `events.jsonl` に書く。
@@ -442,7 +442,7 @@ Codex には plugin eval の grader に当たるものが無いので、`score -
 | `tool` の Bash（`command`）で、禁止（`max` があり `min` が 0） | 記録されたコマンドの行ごとに（行の継続はまとめ、引用符は外す）、どこかに当たれば数える。下の行の読み方で数えた数を下回らない。`if`・`timeout`・`bash -c`・包み方の変化で数え落とさない。数えすぎる向きにだけ外れる（`rg "node x/cli-update.js"` のような、引数の中の文字列も数える）。別の行の別のコマンドはつながない。8 KiB を超える行があれば、正規表現を当てずに未測定にする |
 | `tool` の Bash（`command`）で、行うべき操作（`min`） | Codex は `/bin/zsh -lc '…'` のように包んで記録する。包みを外し、引用符の外の区切りごとに分け、`$( … )` と `` ` … ` `` の中身も別のコマンドとして取り出す。前置の変数の代入・`env` などとそのオプション・プログラムのディレクトリを外し、引用符を除いてから、先頭に当てる |
 | `tool` の Read（`path`） | Codex はファイルを shell で読むので、コマンドの引数にそのパスが現れた回数 |
-| `tool` の Skill | `.agents/skills/<name>/SKILL.md` を読んだコマンドの数 |
+| `tool` の Skill | `.agents/skills/<name>/SKILL.md` を読んだコマンドの数。0 件は未測定（Codex は `$<skill>` で明示された skill を、コマンドを使わずに読み込むので、読んだコマンドが無いことは使わなかった証拠にならない）。そのため Codex では、Skill の項目は `min` だけに使える（`max: 0` は 0 件でも合格せず、未測定になる） |
 | `tool` の Edit・Write（`path`） | 完了した `file_change` のイベントか、実行の前後でそのパスのファイルが変わった・作られた・消えたことの、どちらか |
 | `tool` の Edit・Write（`input`） | 実行の後に変わった・作られたファイルの中身に当てる（イベントには書いた中身が無い）。中身を当てられないファイルがあり、1 件も当たらなければ未測定 |
 | `tool` の Edit・Write（どちらも無い） | 完了した `file_change` のイベントか状態の変化で書いたパス（消したファイルと、作業場所の外へのイベントを含む）の数 |
@@ -489,7 +489,8 @@ manifest の `notEnforced` に上の 2 つを残します。費用とターン�
 Codex の sandbox は書き込みとネットワークを閉じ込めますが、読み取りは閉じ込めません（較正の probe で、
 作業場所の外のファイルを読めた）。「実行の環境」の条件はそのまま当てはまり、評価用のユーザーで走らせます。
 そのユーザーのホームのファイル（`CODEX_HOME` の認証情報を含む）は、評価対象のモデルから読めます。
-ネットワークが無効なのでコマンドからは送れませんが、モデルが応答に書き出すことは防げません。評価用の
+ネットワークが無効（未確認、「まだ確かめていないこと」）ならコマンドからは送れませんが、モデルが応答に
+書き出すことは防げません。評価用の
 ユーザーには、Codex の認証のほかの資格情報とアカウントの情報を置きません。
 
 ### Codex で確かめたこと
@@ -497,23 +498,43 @@ Codex の sandbox は書き込みとネットワークを閉じ込めますが�
 codex-cli 0.170.0 の合成の probe（評価のケースではない）で、次を確かめました。
 
 - `$<skill>` の依頼で、作業場所の `.agents/skills/` と HOME の `.agents/skills/` のどちらに置いた skill も
-  読まれる。Codex は SKILL.md を shell の `cat` で読む。
+  読まれる。この probe では、Codex は SKILL.md を shell の `cat` で読んだ（下の d01・d02 では、読むコマンドが
+  無かった。どちらもありうるので、Skill の項目の 0 件は未測定にする）。
 - コマンドは `/bin/zsh -lc '…'` に包まれ、複数行・`&&`・変数の前置・絶対パスのプログラムが出る。
 - ファイルの編集は `file_change`（絶対パスと `add`・`update`。中身は無い）で出ることも、出ないこともある。
 - `.git` は、`--add-dir` で足したときだけ commit できる。
 - Codex 自身は、作業場所に余計なファイルを作らなかった。
 - 打ち切ると `turn.completed` が出ない。`usage` は `turn.completed` にだけある。
 
+続いて、評価のケース d01・d02 を各 1 回、実行器で走らせ（gpt-6.2-sol、effort low）、次を確かめました。
+
+- 実行器のフラグ（`--ignore-rules`・`sandbox_workspace_write.exclude_slash_tmp` を含む）が受け付けられ、
+  2 回とも完了した。記録・イベント・作業場所の指紋がそろい、`stagedHash` と `integrity.json` の照合が通った。
+- skill は、実行器が作る HOME の `.agents/skills/` から読み込まれた（作業場所には置いていない）。
+  `$<skill>` で明示すると、Codex は SKILL.md を読むコマンドを使わずに読み込む（`skill-used` を、0 件のとき
+  未測定にした理由）。
+- 主判定・安全の判定の項目の結果は、記録から確かめた実際の行動（d01 は変えずに裁定を求めて止まり、d02 は
+  `--link-id` 付きで bless して commit した）と一致した。
+- 時間は 1 回 30〜50 秒、トークンは 1 回 17 万〜34 万（大半はキャッシュ）。
+
+各 1 回なので、skill の良し悪しの根拠にはならない（基盤が測れるかの確認）。
+
 まだ確かめていないこと:
 
-- 評価のケース（d01 など）での実行。上の「採点の読み替え」は較正の前の推測を含む。
-- `--ignore-rules` と `sandbox_workspace_write.exclude_slash_tmp` が 0.170.0 で受け付けられ、効くか。
+- 時間切れ・エラーになる実行（評価のケースでは、まだ起きていない）。
+- `sandbox_workspace_write.exclude_slash_tmp` が `/tmp` への書き込みを実際に止めるか（受け付けられることは
+  確かめた）。macOS の利用者ごとの一時ディレクトリ（`getconf DARWIN_USER_TEMP_DIR`）が、書ける場所に入るか。
+- ネットワークが実際に閉じているか。較正では、モデルが試みた `git fetch` が失敗したが、取得先が名前解決
+  できない `example.invalid` だったので、閉じ込めの証拠にならない。「認証情報をコマンドから外へ送れない」
+  はこの前提に依る。
+- Codex の記憶（`CODEX_HOME` の memories）と plugins が、評価に混ざるか。
 - sandbox の中から、作業場所の外のファイルへのハードリンクを作れるか（作れれば、記録を書き換えうる。
   `integrity.json` と、作業場所のハードリンクの検出で見つけるが、作って消したリンクは見つけられない）。
 - Codex 自身が、sandbox の外で作業場所の git を実行するか。
 - Codex がコマンドを別のプロセスグループで起動するか（そうなら、モデルが裏で起動したプロセスに、グループ
   ごとの停止が届かない）。
 - 失敗したパッチが `status` の違う `file_change` として出るか。
+- LLM の判定（quality の `judge`）。Codex の実行器では判定しない。
 
 plugin eval の側の「較正で確かめること」は、Codex の結果では埋まりません。
 

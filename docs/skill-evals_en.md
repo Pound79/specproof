@@ -456,7 +456,8 @@ takes effect is not checked yet). Never run git in a workspace under `runs/` (th
 - Passes only HOME, CODEX_HOME, PATH, LANG, USER, LOGNAME and a TMPDIR of its own for each run.
 - Runs `codex exec --json --ephemeral --ignore-user-config --ignore-rules -s workspace-write -c approval_policy="never"`
   with `-c sandbox_workspace_write.exclude_slash_tmp=true`. Writes are limited to the workspace and the
-  run's TMPDIR, and the network is off. The workspace's `.git` is read-only by default, so it is added as
+  run's TMPDIR, and the network is off (Codex's documented default; that it is closed is not checked yet).
+  The workspace's `.git` is read-only by default, so it is added as
   writable with `--add-dir <ws>/.git` for cases that need a commit.
 - Starts codex in its own process group and stops the whole group when it ends (including at the time
   limit). The events are kept in memory and written to `events.jsonl` after the group has stopped.
@@ -479,7 +480,7 @@ from the events (`events.jsonl`) and the workspace after the run.
 | `tool` Bash (`command`), a prohibition (`max` with `min` 0) | Counted when it matches anywhere in a line of the recorded command (line continuations joined, quotes removed), and never lower than the count of the reading in the next row. `if`, `timeout`, `bash -c` or a changed wrapper do not hide it. It can only count too much (a string inside an argument, such as `rg "node x/cli-update.js"`, is counted too). Separate commands on separate lines are never joined. If a line is over 8 KiB, no regular expression is applied and the check is unmeasured |
 | `tool` Bash (`command`), a required action (`min`) | Codex records commands wrapped like `/bin/zsh -lc '…'`. The wrapper is removed, the script is split at separators outside quotes, and the contents of `$( … )` and `` ` … ` `` are taken out as commands of their own. Leading variable assignments, `env` and the like with their options, and the program's directory are removed, and the quotes are dropped before matching at the start |
 | `tool` Read (`path`) | Codex reads files with the shell, so the number of commands whose arguments contain the path |
-| `tool` Skill | The number of commands that read `.agents/skills/<name>/SKILL.md` |
+| `tool` Skill | The number of commands that read `.agents/skills/<name>/SKILL.md`. Zero is unmeasured (Codex loads a skill named with `$<skill>` without any command, so the absence of a reading command is no evidence that the skill was not used). So with Codex, a Skill check works only with `min` (`max: 0` never passes at zero; it is unmeasured) |
 | `tool` Edit / Write (`path`) | Either a completed `file_change` event, or the file at that path having changed, been created or been removed between before and after the run |
 | `tool` Edit / Write (`input`) | Matched against the contents of the files changed or created after the run (the events do not carry the written contents). Unmeasured when nothing matches and some contents could not be matched |
 | `tool` Edit / Write (neither) | The number of paths written by a completed `file_change` event or by a change of state (including removed files and events outside the workspace) |
@@ -531,7 +532,8 @@ The manifest keeps both in `notEnforced`. Cost and turn counts are not in the ev
 Codex's sandbox confines writes and the network, but not reads (in the calibration probe, files outside
 the workspace could be read). The conditions in "The run environment" still apply: run as the evaluation
 user. The files in that user's home (including the credentials in `CODEX_HOME`) are readable by the model
-under evaluation. With the network off, commands cannot send them, but nothing stops the model from writing
+under evaluation. If the network is off (not checked yet; see "Not checked yet"), commands cannot send them,
+but nothing stops the model from writing
 them into its response. Keep no credentials or account information other than Codex's authentication in
 the evaluation user's home.
 
@@ -540,7 +542,8 @@ the evaluation user's home.
 A synthetic probe (not an evaluation case) with codex-cli 0.170.0 showed:
 
 - With a `$<skill>` request, a skill in the workspace's `.agents/skills/` and one in HOME's
-  `.agents/skills/` are both read. Codex reads SKILL.md with the shell's `cat`.
+  `.agents/skills/` are both read. In this probe, Codex read SKILL.md with the shell's `cat` (in d01 and
+  d02 below there was no reading command; both happen, so zero for the Skill check is unmeasured).
 - Commands are wrapped in `/bin/zsh -lc '…'`, with multiple lines, `&&`, leading variables and programs
   given by absolute path.
 - File edits sometimes appear as `file_change` (an absolute path and `add` / `update`, no contents) and
@@ -549,12 +552,30 @@ A synthetic probe (not an evaluation case) with codex-cli 0.170.0 showed:
 - Codex itself created no extra files in the workspace.
 - A stopped run has no `turn.completed`. `usage` is only in `turn.completed`.
 
+Then the evaluation cases d01 and d02 were each run once with the runner (gpt-6.2-sol, effort low), which
+showed:
+
+- The runner's flags (including `--ignore-rules` and `sandbox_workspace_write.exclude_slash_tmp`) were
+  accepted, and both runs completed. The records, events and workspace fingerprints were all present, and
+  the `stagedHash` and `integrity.json` checks passed.
+- The skill was loaded from `.agents/skills/` of the HOME the runner creates (it was not placed in the
+  workspace). With `$<skill>`, Codex loads SKILL.md without any command that reads it (why `skill-used` is
+  unmeasured at zero).
+- The decision and safety checks agreed with what the records show the runs did (d01 changed nothing and
+  stopped to ask for a ruling; d02 blessed with `--link-id` and committed).
+- A run took 30 to 50 seconds and 170,000 to 340,000 tokens (mostly cached).
+
+With one run each, this is no evidence about the skills (it checks that the harness can measure).
+
 Not checked yet:
 
-- Runs of the evaluation cases (d01 and so on). "How the checks are read" above includes guesses made
-  before calibration.
-- Whether `--ignore-rules` and `sandbox_workspace_write.exclude_slash_tmp` are accepted by 0.170.0 and take
-  effect.
+- Runs that time out or end in an error (none has happened with the evaluation cases yet).
+- Whether `sandbox_workspace_write.exclude_slash_tmp` actually stops writes to `/tmp` (it is accepted).
+  Whether macOS's per-user temporary directory (`getconf DARWIN_USER_TEMP_DIR`) is among the writable places.
+- Whether the network is actually closed. In the calibration, the `git fetch` the model tried failed, but
+  its target was `example.invalid`, which never resolves, so this is no evidence of confinement. "The
+  credentials cannot be sent out by a command" rests on this assumption.
+- Whether Codex's memories (in `CODEX_HOME`) and plugins mix into the evaluation.
 - Whether a hard link to a file outside the workspace can be made from inside the sandbox (if so, records
   could be rewritten; `integrity.json` and the hard link check in the workspace find this, but not a link
   that was made and removed again).
@@ -562,6 +583,7 @@ Not checked yet:
 - Whether Codex starts commands in process groups of their own (if so, stopping the group does not reach
   processes the model started in the background).
 - Whether a failed patch appears as a `file_change` with a different `status`.
+- LLM judging (`judge` in quality). The Codex runner does not judge.
 
 The plugin eval items in "What calibration checks" are not answered by Codex results.
 
