@@ -46,17 +46,39 @@ const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s"']
 // オプションの大文字と小文字は意味が違う（time -p と xargs -P）ので、区別して照合する。
 const PREFIX = /^(?:env|command|exec|nohup|time|builtin|sudo|xargs)(?:\s+-[uaCPSnIL]\s+\S+|\s+-\S*)*(?:\s+|$)/;
 
+/** `$((` の後ろから、算術式を閉じる `))` の 2 文字目の位置。中は解釈しない（`1<<2` をヒアドキュメントと誤らない）。 */
+function arithmeticEnd(script, from) {
+  let depth = 2;
+  for (let index = from; index < script.length; index += 1) {
+    if (script[index] === "(") depth += 1;
+    else if (script[index] === ")" && (depth -= 1) === 0) return index;
+  }
+  return script.length - 1;
+}
+
 /**
- * shell が実行しない文字列を外す。引用符の外の `#` で始まる語から行末まで（コメント）は捨て、ヒアドキュメントの
- * 本文は code から外して hidden に入れる。本文は受け取るコマンド次第で実行されもする（bash <<EOF）ので、
- * 行うべき操作の証拠には数えず、禁止の項目が本文だけに当たるときは未測定にする（commandCount）。
+ * shell が実行しない文字列を外す。引用符の外の `#` で始まる語から行末まで（コメント）と、ヒアドキュメントの本文
+ * は、code から外して hidden に入れる。本文は受け取るコマンド次第で実行されもする（bash <<EOF）ので、行うべき
+ * 操作の証拠には数えず、禁止の項目がそこにだけ当たるときは未測定にする（commandCount）。
+ *
+ * コマンド置換（`$( … )` と `` ` … ` ``）は、二重引用符の中でも新しい文脈なので、中身を同じ規則で再帰的に
+ * 処理する（中のコメントと本文も hidden に移す）。closer は、置換の中を読んでいるときの閉じる文字（`)` か
+ * `` ` ``）で、それに出会ったら、その位置を end に入れて返す。
  */
-function cleanScript(script) {
+function cleanScript(script, start = 0, closer = null) {
   let code = "";
   const hidden = [];
   const pending = [];
   let quote = null;
-  let index = 0;
+  // `$( … )` の中の、引用符の外の開き括弧の深さ（サブシェルの `( … )` の閉じを、置換の閉じと取り違えない）。
+  let depth = 0;
+  let index = start;
+  const substitute = (open, innerCloser, from) => {
+    const inner = cleanScript(script, from, innerCloser);
+    code += `${open}${inner.code}${innerCloser}`;
+    hidden.push(...inner.hidden);
+    index = inner.end + 1;
+  };
   // 語の先頭: 空白か、コマンドの区切りの直後。`${#x}` と、`$(…)#`・`$((…))#` の # は同じ語の一部で、語の
   // 先頭ではない（閉じ括弧の直後を先頭としない）。
   const atWordStart = () => code === "" || /[\s;&|(]$/.test(code);
@@ -91,6 +113,22 @@ function cleanScript(script) {
       index += 2;
       continue;
     }
+    // 算術式・コマンド置換は、引用符の外でも二重引用符の中でも同じに扱う。
+    if (char === "$" && script.startsWith("$((", index)) {
+      const end = arithmeticEnd(script, index + 3);
+      code += script.slice(index, end + 1);
+      index = end + 1;
+      continue;
+    }
+    if (char === "$" && script[index + 1] === "(") {
+      substitute("$(", ")", index + 2);
+      continue;
+    }
+    if (char === "`") {
+      if (closer === "`" && quote === null) return { code, hidden, end: index };
+      substitute("`", "`", index + 1);
+      continue;
+    }
     if (quote === '"') {
       code += char;
       if (char === '"') quote = null;
@@ -103,6 +141,11 @@ function cleanScript(script) {
       index += 1;
       continue;
     }
+    if (closer === ")" && char === "(") depth += 1;
+    if (closer === ")" && char === ")") {
+      if (depth === 0) return { code, hidden, end: index };
+      depth -= 1;
+    }
     if (char === "#" && atWordStart()) {
       // コメントは code から外すが、捨てずに hidden に入れる。ここの判定が shell とずれて、実行するコマンドを
       // コメントと見なしても、禁止の項目は合格でなく未測定に倒れる（commandCount）。
@@ -112,7 +155,13 @@ function cleanScript(script) {
       index = end;
       continue;
     }
-    if (char === "<" && script.startsWith("<<", index) && script[index + 2] !== "<") {
+    // ヒアストリング（<<<）は 3 文字まとめて読む（2 文字目からを << と読まない）。
+    if (script.startsWith("<<<", index)) {
+      code += "<<<";
+      index += 3;
+      continue;
+    }
+    if (char === "<" && script.startsWith("<<", index)) {
       const heredoc = /^<<(-?)\s*(?:'([^']*)'|"([^"]*)"|\\?([A-Za-z0-9_.-]+))/.exec(script.slice(index));
       if (heredoc) {
         pending.push({ stripTabs: heredoc[1] === "-", delimiter: heredoc[2] ?? heredoc[3] ?? heredoc[4] });
@@ -141,7 +190,7 @@ function cleanScript(script) {
     code += char;
     index += 1;
   }
-  return { code, hidden };
+  return { code, hidden, end: script.length };
 }
 
 /** 記録された 1 つのコマンドから、shell の包みを外し、実行しない文字列を分けたスクリプト。 */
@@ -150,14 +199,8 @@ function scriptOf(command) {
   return cleanScript(wrapped ? shellWord(wrapped[1]) : String(command));
 }
 
-const matchingParen = (text, open) => {
-  let depth = 0;
-  for (let index = open; index < text.length; index += 1) {
-    if (text[index] === "(") depth += 1;
-    else if (text[index] === ")" && (depth -= 1) === 0) return index;
-  }
-  return text.length - 1;
-};
+// `$(` の `(` の位置から、置換を閉じる `)` の位置。中の引用符・入れ子を cleanScript と同じに読む。
+const matchingParen = (text, open) => Math.min(cleanScript(text, open + 1, ")").end, text.length - 1);
 
 /**
  * スクリプトを、引用符の外の区切りで分ける。$( … ) と ` … ` の中身は実行されるコマンドなので、nested に
