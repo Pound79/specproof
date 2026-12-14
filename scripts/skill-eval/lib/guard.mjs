@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 
 export const TARGET_PREFIXES = ["plugins/specproof/skills/", "plugins/specproof/.claude-plugin/", ".agents/skills/"];
-export const CRITERIA_PREFIXES = ["scripts/skill-eval/", "scripts/skill-eval.mjs", "scripts/skill-eval.test.mjs"];
+export const CRITERIA_PREFIXES = ["scripts/skill-eval/", "scripts/skill-eval.mjs", "scripts/skill-eval.test.mjs", "scripts/skill-eval-codex.test.mjs"];
 
 const startsWithAny = (path, prefixes) => prefixes.some((prefix) => path === prefix || path.startsWith(prefix));
 

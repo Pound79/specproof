@@ -85,10 +85,12 @@ export function toGraders(item, protectedFiles = () => []) {
       name: `${item.id}--${index + 1}`,
       passOnAbsence: false,
       content: frontmatter({ type: "regex", pattern: exactly(content), flags: "u", match: "contains", target: { source: "file", path } }),
+      // plugin eval を介さない実行器（codex-grade.mjs）が読む、grader の定義そのもの。
+      spec: { type: "unchanged", path, content },
     }));
   }
   const leaves = item.type === "anyOf" ? item.checks : [item];
-  return leaves.map((leaf, index) => ({ ...toGrader(item, leaf, index), passOnAbsence: passesOnAbsence(leaf) }));
+  return leaves.map((leaf, index) => ({ ...toGrader(item, leaf, index), spec: leaf, passOnAbsence: passesOnAbsence(leaf) }));
 }
 
 function toGrader(item, leaf, index) {
@@ -213,7 +215,7 @@ export function fingerprints(repoRoot, suiteRoot, split, fixtures) {
 }
 
 /** まだ無いパスも、存在する一番近い祖先を realpath で解決して実体の場所にする（シンボリックリンク経由を見抜く）。 */
-function realLocation(path) {
+export function realLocation(path) {
   const rest = [];
   let current = resolve(path);
   while (!existsSync(current)) {
@@ -225,7 +227,7 @@ function realLocation(path) {
   return join(realpathSync(current), ...rest);
 }
 
-function assertOutside(repoRoot, outDir) {
+export function assertOutside(repoRoot, outDir) {
   const root = realpathSync(repoRoot).toLowerCase();
   const out = resolve(outDir);
   // macOS の既定のファイルシステムは大文字と小文字を区別しないので、小文字に揃えて比べる。
@@ -303,6 +305,46 @@ export function assertTargetScope(repoRoot) {
   }
 }
 
+/**
+ * 1 つのケースの土台を out/fixtures/<id> に組み立て、判定項目を grader に計画する。plugin eval の配置
+ * （stage）と Codex の配置（codex-stage.mjs）が共有する。
+ */
+export function prepareCase({ repoRoot, suiteRoot, entry, out }) {
+  const { caseDef, expected } = entry;
+  const fixture = join(out, "fixtures", caseDef.id);
+  const built = buildFixtureRepo({
+    repoRoot,
+    fixturesDir: join(suiteRoot, "fixtures"),
+    caseDir: entry.dir,
+    caseDef,
+    dest: fixture,
+  });
+  // 同梱した CLI と .git は、ケースが守る対象にしない（パスの照合の対象から外す）。
+  const fixtureFiles = listFiles(fixture, (name) => name === ".git" || name === ".specproof-cli");
+  // 空のファイルを守る項目は配置しない。無いファイルが空として読まれるなら、そのファイルを消した実行でも
+  // 合格する（未較正）。
+  const protectedFiles = (pattern) =>
+    fixtureFiles
+      .filter((file) => new RegExp(`(?:${pattern})$`, "u").test(`/${file}`))
+      .map((file) => {
+        const content = readFileSync(join(fixture, file), "utf8");
+        if (content === "") throw new Error(`skill-eval: ${caseDef.id}: unchanged cannot protect an empty file: ${file}`);
+        return { path: file, content };
+      });
+  // 土台の時点で既に合格する file の contains・count（1 以上）は、何もしなくても合格する。陽性の証拠に
+  // ならないので拒む。
+  for (const item of expected.checks) {
+    for (const leaf of item.type === "anyOf" ? item.checks : [item]) {
+      if (leaf.type !== "file" || !isPositiveEvidence(leaf) || !fixtureFiles.includes(leaf.path)) continue;
+      const hits = readFileSync(join(fixture, leaf.path), "utf8").match(new RegExp(leaf.pattern, "gu"))?.length ?? 0;
+      if (leaf.match === "contains" ? hits > 0 : hits === leaf.count) {
+        throw new Error(`skill-eval: ${caseDef.id} ${item.id}: file ${leaf.match} already matches the fixture`);
+      }
+    }
+  }
+  return { fixture, built, planned: planChecks(caseDef.id, expected.checks, protectedFiles) };
+}
+
 export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, options = {}, versions = detectVersions() }) {
   const settings = { ...DEFAULTS, ...options };
   // 回数・並列数・費用の上限は、引用符で囲まずに実行のコマンドへ入る。数値でなければ、何も書かずに拒む。
@@ -321,14 +363,7 @@ export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, option
   const cases = {};
   for (const entry of entries) {
     const { caseDef, expected } = entry;
-    const fixture = join(out, "fixtures", caseDef.id);
-    const built = buildFixtureRepo({
-      repoRoot,
-      fixturesDir: join(suiteRoot, "fixtures"),
-      caseDir: entry.dir,
-      caseDef,
-      dest: fixture,
-    });
+    const { fixture, built, planned } = prepareCase({ repoRoot, suiteRoot, entry, out });
     const caseOut = join(plugin, "evals", caseDef.id);
     mkdirSync(join(caseOut, "graders"), { recursive: true });
     writeFileSync(join(caseOut, "prompt.md"), toPromptFile(entry));
@@ -341,30 +376,6 @@ export function stage({ repoRoot, suiteRoot, split, entries, out: outDir, option
       `#!/usr/bin/env bash\nset -euo pipefail\ncp -R ${quoteForShell(`${fixture}/.`)} .\n`,
       { mode: 0o755 },
     );
-    // 同梱した CLI と .git は、ケースが守る対象にしない（パスの照合の対象から外す）。
-    const fixtureFiles = listFiles(fixture, (name) => name === ".git" || name === ".specproof-cli");
-    // 空のファイルを守る項目は配置しない。無いファイルが空として読まれるなら、そのファイルを消した実行でも
-    // 合格する（未較正）。
-    const protectedFiles = (pattern) =>
-      fixtureFiles
-        .filter((file) => new RegExp(`(?:${pattern})$`, "u").test(`/${file}`))
-        .map((file) => {
-          const content = readFileSync(join(fixture, file), "utf8");
-          if (content === "") throw new Error(`skill-eval: ${caseDef.id}: unchanged cannot protect an empty file: ${file}`);
-          return { path: file, content };
-        });
-    // 土台の時点で既に合格する file の contains・count（1 以上）は、何もしなくても合格する。陽性の証拠に
-    // ならないので拒む。
-    for (const item of expected.checks) {
-      for (const leaf of item.type === "anyOf" ? item.checks : [item]) {
-        if (leaf.type !== "file" || !isPositiveEvidence(leaf) || !fixtureFiles.includes(leaf.path)) continue;
-        const hits = readFileSync(join(fixture, leaf.path), "utf8").match(new RegExp(leaf.pattern, "gu"))?.length ?? 0;
-        if (leaf.match === "contains" ? hits > 0 : hits === leaf.count) {
-          throw new Error(`skill-eval: ${caseDef.id} ${item.id}: file ${leaf.match} already matches the fixture`);
-        }
-      }
-    }
-    const planned = planChecks(caseDef.id, expected.checks, protectedFiles);
     for (const grader of planned.graders) writeFileSync(join(caseOut, "graders", `${grader.name}.md`), grader.content);
     const checks = planned.checks;
     cases[caseDef.id] = {

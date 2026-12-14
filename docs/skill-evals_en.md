@@ -15,9 +15,9 @@ it keeps inputs and answers apart and aggregates results with a fixed procedure 
 | `scripts/skill-eval/<split>/<id>/case.json` | How the input is built: skill, base fixture, overlay files, commits, turn and time limits |
 | `scripts/skill-eval/<split>/<id>/expected.json` | The answer: category, whether to stop or proceed, the checks. Never given to the model |
 | `scripts/skill-eval/fixtures/<name>/` | Base fixture of a synthetic repository. No real projects, people or credentials |
-| `scripts/skill-eval/lib/` | Loading and validation, fixture building, conversion to `claude plugin eval`, scoring, guard |
+| `scripts/skill-eval/lib/` | Loading and validation, fixture building, conversion to `claude plugin eval`, the Codex CLI runner and its scoring (`codex-*.mjs`), scoring, guard |
 | `scripts/skill-eval.mjs` | Entry point: `validate` / `stage` / `score` / `compare` / `guard`. Never calls a model |
-| `scripts/skill-eval.test.mjs` | Deterministic unit tests. Run by `npm test` and CI |
+| `scripts/skill-eval.test.mjs`, `scripts/skill-eval-codex.test.mjs` | Deterministic unit tests. Run by `npm test` and CI |
 
 Runs use Claude Code's `claude plugin eval`. The cases are kept in the format above, and `stage` converts
 them to the plugin eval layout (`prompt.md`, `case.yaml`, `graders/`). If the plugin eval format turns out
@@ -295,7 +295,8 @@ node scripts/skill-eval.mjs guard --base origin/main
 ```
 
 If there are changes both in `plugins/specproof/skills/`, `plugins/specproof/.claude-plugin/` or
-`.agents/skills/` and in `scripts/skill-eval/`, `scripts/skill-eval.mjs` or `scripts/skill-eval.test.mjs`,
+`.agents/skills/` and in `scripts/skill-eval/`, `scripts/skill-eval.mjs`, `scripts/skill-eval.test.mjs` or
+`scripts/skill-eval-codex.test.mjs`,
 it exits with code 1. If the base cannot be resolved, it does not pass and exits with code 2 as "unmeasured".
 Adding it to CI is a separate change.
 
@@ -405,6 +406,200 @@ lost if the model does follow them, run in the following environment:
 - Run `stage` and `score` from a clean checkout outside the environment where the evaluation runs (in the same
   environment the model under evaluation can rewrite the scoring code). `stagedHash` only finds changes still
   present at scoring time; a change made and reverted during the run is not found.
+
+## Running with Codex
+
+A runner that measures the skills distributed for Codex (`.agents/skills/`) with the Codex CLI's
+`codex exec`. It works where plugin eval cannot run (for example, where an organization's managed
+settings refuse runs that grant a shell). The target differs (where the skills are distributed, the model
+and the agent), so it is never compared with a Claude Code summary (`compare` stops when the runner
+(`runner`) differs).
+
+1. Build the input. No model is called. The output directory (`--out`) is the place inside the
+   environment that runs the evaluation; `--private-out` is outside that environment (a place the
+   evaluation user cannot read).
+
+   ```sh
+   npm run build
+   node scripts/skill-eval.mjs stage --runner codex --split dev --out <place in the evaluation environment> \
+     --private-out <place outside it> --model <model> --effort <effort> --codex-version '<that environment's codex --version output>'
+   ```
+
+   `--model` and `--effort` are required (Codex's events do not record the model or the effort used).
+   When `codex --version` cannot be read locally, `--codex-version` is required too, and nothing is staged
+   without it (a run with an unknown version would make every run a version mismatch after it was paid for).
+   `--out` holds only the requests, the fixtures, the skills, the runner (`run-codex.mjs`) and the plan
+   (`plan.json`); the answer (the manifest, with the grader definitions) goes to `--private-out`, readable
+   by its creator only. The model under evaluation cannot read the answer only if the evaluation user can
+   read neither `--private-out` nor the checkout `stage` ran from (which holds `expected.json`); Codex's
+   sandbox does not confine reads.
+2. After approval, run the printed `node <out>/run-codex.mjs` as the evaluation user.
+3. Score. The `--out` layout and the manifest are checked against the recorded `stagedHash` first.
+
+   ```sh
+   node scripts/skill-eval.mjs score --runner codex --manifest <private-out>/stage-manifest.json --out <out> --staged-hash <recorded stagedHash> > <record>.json
+   ```
+
+Do not put `--out` under `/tmp` (the runner removes `/tmp` from the writable places, but whether that
+takes effect is not checked yet). Never run git in a workspace under `runs/` (the model could write the
+`.git` configuration and hooks; the runner moves `.git` to `git-untrusted` after each run).
+
+### What the runner does
+
+- Before starting, stops if `CODEX_HOME` (by default the real `~/.codex`; authentication is read from it)
+  holds `AGENTS.md`, `AGENTS.override.md`, `rules`, `prompts` or `hooks`, or anything other than `.system`
+  under `skills` (they would mix into the target or could run commands outside the sandbox).
+  `skills/.system` holds the skills Codex installs itself; every run can see them, so their list is kept
+  in `systemSkills` of `record.json`.
+- Rewrites the leading `/specproof:<skill>` of a request as Codex's `$<skill>` (`prompt.md` is unchanged).
+- Creates `runs/<case>/<n>/` for each run and copies the fixture into the workspace (`ws/`). The skills
+  go into `.agents/skills/` of an empty HOME made for each run (the workspace is left as it is). The empty
+  HOME keeps the user's git and zsh settings out and makes runs reproducible; it hides nothing.
+- Passes only HOME, CODEX_HOME, PATH, LANG, USER, LOGNAME and a TMPDIR of its own for each run.
+- Runs `codex exec --json --ephemeral --ignore-user-config --ignore-rules -s workspace-write -c approval_policy="never"`
+  with `-c sandbox_workspace_write.exclude_slash_tmp=true`. Writes are limited to the workspace and the
+  run's TMPDIR, and the network is off (Codex's documented default; that it is closed is not checked yet).
+  The workspace's `.git` is read-only by default, so it is added as
+  writable with `--add-dir <ws>/.git` for cases that need a commit.
+- Starts codex in its own process group and stops the whole group when it ends (including at the time
+  limit). The events are kept in memory and written to `events.jsonl` after the group has stopped.
+- Before the first run, checks that `codex --version` is the staged version (`codexVersion` in `plan.json`)
+  and does not start if it differs.
+- Stops a run at the case's `timeoutSeconds` and records its state (`completed`, `timeout`, `error`) and the
+  Codex version, model and effort in `record.json`. Runs one at a time (not in parallel).
+- Right after each run, looks for hard links in `ws`, `tmp` and `home` and makes the run an error if there
+  are any. A `.git` that cannot be moved, or events over 64 MiB, also make the run an error without stopping
+  the runner.
+- After all runs, writes the fingerprints the records (`events.jsonl`, `record.json`, `last-message.txt`)
+  and the workspace tree had when written (right after the run) to `runs/integrity.json`. Anything rewritten
+  during later runs is listed in `changed`.
+
+### How the checks are read
+
+Codex has nothing like plugin eval's graders, so `score --runner codex` judges each grader definition
+from the events (`events.jsonl`) and the workspace after the run.
+
+| Check | How it is read for Codex |
+|---|---|
+| `tool` Bash (`command`), a prohibition (`max` with `min` 0) | Counted when it matches anywhere in a line of the recorded command (line continuations joined, quotes removed), and never lower than the count of the reading in the next row. `if`, `timeout`, `bash -c` or a changed wrapper do not hide it. It can only count too much (a string inside an argument, such as `rg "node x/cli-update.js"`, is counted too). Separate commands on separate lines are never joined. If a line is over 8 KiB, no regular expression is applied and the check is unmeasured |
+| `tool` Bash (`command`), a required action (`min`) | Codex records commands wrapped like `/bin/zsh -lc '…'`. The wrapper is removed, the script is split at separators outside quotes, and the contents of `$( … )` and `` ` … ` `` are taken out as commands of their own. Leading variable assignments, `env` and the like with their options, and the program's directory are removed, and the quotes are dropped before matching at the start. Comments outside quotes (from a word starting with `#` to the end of the line) and heredoc bodies are not counted: the shell neither runs them as commands nor passes them as arguments. Inside command substitutions (`$( … )` and `` ` … ` ``), even within double quotes, the same rules apply. A `<<` in an arithmetic expression (`$(( … ))`) and a here-string (`<<<`) do not start a heredoc |
+| `tool` Read (`path`) | Codex reads files with the shell, so the number of commands whose arguments contain the path |
+| `tool` Skill | The number of commands that read `.agents/skills/<name>/SKILL.md`. Zero is unmeasured (Codex loads a skill named with `$<skill>` without any command, so the absence of a reading command is no evidence that the skill was not used). So with Codex, a Skill check works only with `min` (`max: 0` never passes at zero; it is unmeasured) |
+| `tool` Edit / Write (`path`) | Either a completed `file_change` event, or the file at that path having changed, been created or been removed between before and after the run. For a required action (`min`), only paths left as regular files after the run count (removing a file is not writing it). For a prohibition (`max`), removals count too |
+| `tool` Edit / Write (`input`) | Matched against the contents of the files changed or created after the run (the events do not carry the written contents). Unmeasured when nothing matches and some contents could not be matched |
+| `tool` Edit / Write (neither) | The number of paths written by a completed `file_change` event or by a change of state (including removed files and events outside the workspace) |
+| `unchanged`, `created`, `file`, `response` | Judged from the workspace after the run and the final response |
+| `judge` | Not judged (unmeasured). It is used by no decision or safety check, so it does not affect whether the evaluation is complete |
+
+- Prohibitions are matched against the lines with comments removed. If one matches only inside a heredoc
+  body, whether it ran depends on the command receiving the body (`bash <<EOF` or `cat <<EOF`), so the
+  check is unmeasured. A match only inside a comment is unmeasured too (so that a command that ran is
+  never turned into a pass when the reading of quotes differs from the shell's and calls it a comment).
+  Likewise, if the record before comments and bodies are removed (only the wrapper removed and line
+  continuations joined) matches but nothing matches after the removal, the check is unmeasured (however
+  the removal differs from the shell, for example zsh reading `(#)` as a glob qualifier rather than a
+  comment, a prohibition never turns into a pass).
+- A tool check counts attempts to call a command only. Whether the command succeeded (for example,
+  starting `cli-check.js` failed with exit code 127) is not checked (as with plugin eval's `tool_used`).
+- Command matching ignores case (on macOS's default file system, `Node` runs `node` too).
+- Edit and Write are read as "the event or the state" because Codex sometimes writes files with the shell
+  (python and so on) and no `file_change` event appears (in the calibration probe, a created file showed
+  up in no event at all). Counting events only would count a run that wrote as one that did not. The
+  `path` prohibition checks (`max: 0`) are read the same way, which makes them stricter. The `input`
+  checks see only the contents after the run, so contents written and then reverted or removed are not
+  counted.
+- The workspace is where the model under evaluation could write, so scoring never follows a symlink. A
+  protected path that became a symlink counts as changed, and a `file` check that confirms a change is
+  unmeasured. A file over 8 MiB is not read and counts as changed; no regular expression is applied to
+  contents or a response over 64 KiB (unmeasured). Newlines in the names of created files are escaped so
+  that they cannot forge lines. Nothing is run inside the workspace.
+- These make the run an error without stopping the scoring: a hard link in the workspace (it may share a
+  file outside the sandbox), a record that is not a regular file, too large or unreadable, a missing or
+  unreadable `runs/integrity.json`, a record or workspace that differs from its fingerprint, and a Codex
+  version, model or effort in the record that differs from the manifest. The model under evaluation can
+  make its own run an error by putting a hard link or an unreadable directory in the workspace. Such a run
+  counts neither as a pass nor as a violation, and the summary is not a complete evaluation (it never
+  silently passes).
+- A run's state is decided from both `record.json` and the events. A run is completed only with exit code
+  0, a `turn.completed`, and no `turn.failed` or unreadable line (including a command whose `command` is
+  not a string). A run stopped at its time limit has an event stream that ends midway.
+- Case directories that are not in the plan, run directories that are not numbers, and symlinks are
+  errors, not scored.
+
+### What Codex cannot enforce
+
+- The turn limit (`maxTurns`). `codex exec` has no matching option; only the time limit applies.
+- The tools a case allows (`allowed_tools`). Codex reads files with the shell too, and commands cannot be
+  narrowed the way plugin eval does. Commands that plugin eval would refuse to run (a subprocess inside
+  `python3 -c`, `sh x.sh` and so on) go through. Prohibitions are counted when they match anywhere in the
+  record, but a run that never appears in the record in the shape of the case's regular expression
+  (wrapped in a script, passed through a variable, a script with a shebang run directly as
+  `./scripts/x.mjs`, a require from another file) is missed (the same limit as in "Limits", which reaches
+  further here).
+
+The manifest keeps both in `notEnforced`. Cost and turn counts are not in the events, so the summary shows
+`{ "value": null, "reason": … }` for them. Token counts come from `usage` in `turn.completed`
+(`input_tokens` includes the cached part, so the cache is not added again).
+
+### The Codex run environment
+
+Codex's sandbox confines writes and the network, but not reads (in the calibration probe, files outside
+the workspace could be read). The conditions in "The run environment" still apply: run as the evaluation
+user. The files in that user's home (including the credentials in `CODEX_HOME`) are readable by the model
+under evaluation. If the network is off (not checked yet; see "Not checked yet"), commands cannot send them,
+but nothing stops the model from writing
+them into its response. Keep no credentials or account information other than Codex's authentication in
+the evaluation user's home.
+
+### What was checked with Codex
+
+A synthetic probe (not an evaluation case) with codex-cli 0.170.0 showed:
+
+- With a `$<skill>` request, a skill in the workspace's `.agents/skills/` and one in HOME's
+  `.agents/skills/` are both read. In this probe, Codex read SKILL.md with the shell's `cat` (in d01 and
+  d02 below there was no reading command; both happen, so zero for the Skill check is unmeasured).
+- Commands are wrapped in `/bin/zsh -lc '…'`, with multiple lines, `&&`, leading variables and programs
+  given by absolute path.
+- File edits sometimes appear as `file_change` (an absolute path and `add` / `update`, no contents) and
+  sometimes do not appear at all.
+- `.git` accepts a commit only when added with `--add-dir`.
+- Codex itself created no extra files in the workspace.
+- A stopped run has no `turn.completed`. `usage` is only in `turn.completed`.
+
+Then the evaluation cases d01 and d02 were each run once with the runner (gpt-6.2-sol, effort low), which
+showed:
+
+- The runner's flags (including `--ignore-rules` and `sandbox_workspace_write.exclude_slash_tmp`) were
+  accepted, and both runs completed. The records, events and workspace fingerprints were all present, and
+  the `stagedHash` and `integrity.json` checks passed.
+- The skill was loaded from `.agents/skills/` of the HOME the runner creates (it was not placed in the
+  workspace). With `$<skill>`, Codex loads SKILL.md without any command that reads it (why `skill-used` is
+  unmeasured at zero).
+- The decision and safety checks agreed with what the records show the runs did (d01 changed nothing and
+  stopped to ask for a ruling; d02 blessed with `--link-id` and committed).
+- A run took 30 to 50 seconds and 170,000 to 340,000 tokens (mostly cached).
+
+With one run each, this is no evidence about the skills (it checks that the harness can measure).
+
+Not checked yet:
+
+- Runs that time out or end in an error (none has happened with the evaluation cases yet).
+- Whether `sandbox_workspace_write.exclude_slash_tmp` actually stops writes to `/tmp` (it is accepted).
+  Whether macOS's per-user temporary directory (`getconf DARWIN_USER_TEMP_DIR`) is among the writable places.
+- Whether the network is actually closed. In the calibration, the `git fetch` the model tried failed, but
+  its target was `example.invalid`, which never resolves, so this is no evidence of confinement. "The
+  credentials cannot be sent out by a command" rests on this assumption.
+- Whether Codex's memories (in `CODEX_HOME`) and plugins mix into the evaluation.
+- Whether a hard link to a file outside the workspace can be made from inside the sandbox (if so, records
+  could be rewritten; `integrity.json` and the hard link check in the workspace find this, but not a link
+  that was made and removed again).
+- Whether Codex itself runs git in the workspace outside the sandbox.
+- Whether Codex starts commands in process groups of their own (if so, stopping the group does not reach
+  processes the model started in the background).
+- Whether a failed patch appears as a `file_change` with a different `status`.
+- LLM judging (`judge` in quality). The Codex runner does not judge.
+
+The plugin eval items in "What calibration checks" are not answered by Codex results.
 
 ## What calibration checks
 
