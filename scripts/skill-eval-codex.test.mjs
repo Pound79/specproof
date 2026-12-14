@@ -513,6 +513,15 @@ test("arithmetic shifts and nested substitutions are read like the shell does", 
   assert.equal(commandCount(["/bin/zsh -lc 'echo $((1<<2))\nnode x/cli-update.js --link-id a'"], withLink), 1);
   // 入れ子のコマンド置換の中で実行した bless は、禁止として数える。
   assert.equal(commandCount([`/bin/zsh -lc 'a="$(echo "$(node x/cli-update.js)")"'`], bless, { anywhere: true }), 1);
+  // 読み方が shell とずれて（zsh は (#) をコメントでなく glob の修飾子と読む）、行の継続の前後がコメントと
+  // code に分かれても、禁止は合格にならない（整える前の記録で当たれば、0 件でなく未測定）。
+  for (const command of [
+    "/bin/zsh -lc 'echo A $(: (#)) ; node \\\nx/cli-update.js'",
+    "/bin/zsh -lc 'echo `: (#)` ; node \\\nx/cli-update.js'",
+    "/bin/zsh -lc 'echo A $(: x(#)) ; node \\\nx/cli-update.js'",
+  ]) {
+    assert.notEqual(commandCount([command], bless, { anywhere: true }), 0, command);
+  }
   // 置換の中のヒアドキュメントの後ろのコマンドを、欠けずに 1 つの単位として読む。
   assert.ok(codexSegments("/bin/zsh -lc 'MSG=$(cat <<EOF\nhi\nEOF\n); node x/cli-update.js --link-id booking'").includes("node x/cli-update.js --link-id booking"));
   // 置換の中の閉じ括弧を含む引用符で、置換の終わりを取り違えない。

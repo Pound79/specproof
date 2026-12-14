@@ -317,15 +317,23 @@ export function commandCount(commands, pattern, { anywhere = false } = {}) {
   const scripts = commands.map(scriptOf);
   const lines = scripts.flatMap((script) => toLines(script.code));
   const hiddenLines = scripts.flatMap((script) => script.hidden.flatMap(toLines));
+  // 整える前の記録（包みだけを外したもの）。cleanScript の読み方が shell とずれて、実行したコマンドを
+  // コメントや本文に分けてしまっても、ここでは当たる。
+  const rawLines = commands.flatMap((command) => {
+    const wrapped = WRAPPER.exec(String(command));
+    return toLines(wrapped ? shellWord(wrapped[1]) : String(command));
+  });
   // 長い行に {args} を当てると 2 乗の時間がかかる（評価対象のモデルが長いコマンドを出せば採点が止まる）。
   // 当てられない行があれば、禁止を確かめられないので null（未測定）。
-  if ([...lines, ...hiddenLines].some((text) => text.length > COMMAND_LINE_LIMIT)) return null;
+  if ([...lines, ...hiddenLines, ...rawLines].some((text) => text.length > COMMAND_LINE_LIMIT)) return null;
   const hits = (text) => text.match(regex)?.length ?? 0;
   const loose = lines.reduce((total, text) => total + hits(text), 0);
   // 緩い当て方が、先頭で当てた数を下回らない（禁止の数え落としを、どちらの読み方でも作らない）。
   const total = Math.max(loose, strict());
-  // ヒアドキュメントの本文だけに当たるなら、実行されたか分からない（bash <<EOF か cat <<EOF か）。
-  return total === 0 && hiddenLines.some((text) => hits(text) > 0) ? null : total;
+  // 不変条件: 整えた後で 0 件でも、本文・コメント・整える前の記録のどこかで当たるなら、実行されたかを
+  // 確かめられないので null（未測定）。cleanScript と shell の読み方がどうずれても、禁止は合格に倒れない。
+  const seenElsewhere = [...hiddenLines, ...rawLines].some((text) => hits(text) > 0);
+  return total === 0 && seenElsewhere ? null : total;
 }
 
 /** 禁止の項目を当てるコマンドの 1 行の長さの上限。 */

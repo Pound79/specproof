@@ -495,6 +495,10 @@ from the events (`events.jsonl`) and the workspace after the run.
   body, whether it ran depends on the command receiving the body (`bash <<EOF` or `cat <<EOF`), so the
   check is unmeasured. A match only inside a comment is unmeasured too (so that a command that ran is
   never turned into a pass when the reading of quotes differs from the shell's and calls it a comment).
+  Likewise, if the record before comments and bodies are removed (only the wrapper removed and line
+  continuations joined) matches but nothing matches after the removal, the check is unmeasured (however
+  the removal differs from the shell, for example zsh reading `(#)` as a glob qualifier rather than a
+  comment, a prohibition never turns into a pass).
 - A tool check counts attempts to call a command only. Whether the command succeeded (for example,
   starting `cli-check.js` failed with exit code 127) is not checked (as with plugin eval's `tool_used`).
 - Command matching ignores case (on macOS's default file system, `Node` runs `node` too).
