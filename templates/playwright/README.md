@@ -92,6 +92,54 @@ that also has `authed` is. Limits:
   cleanup API call), check that URL with `assertSecureBaseUrl()` from
   `src/config/base-url-guard.ts` as well.
 
+#### Scenarios that share a saved login state
+
+A saved login state holds cookies and localStorage. It does not include
+server-side state such as account settings, created data or the current plan.
+Scenarios that use the same login state run as the same account, so they share
+that server-side state.
+
+- When one scenario changes a setting or data, another scenario on the same
+  account can fail depending on execution order or how workers are paired.
+- The login runs once per run. A CI retry (the scaffold defaults to
+  `retries: 1`) starts from the state the previous attempt left.
+- If your application invalidates the session on the server at logout, a logout
+  scenario breaks the other scenarios that use the same login state.
+
+Scenarios that only read state can share a login state. For a scenario that
+changes state, treat the following two separately. A scenario may need both.
+
+- **Isolate it from other scenarios.** Use a dedicated account. Add a project to `projects[]` with its own
+  `storageState` and `credentialsEnv` (the scaffold's `authed-admin` has the
+  same shape).
+  - Give the new project a dedicated tag in `tags` (for example `@billing`)
+    and list the feature in its `features`.
+  - Wrap the `tags` of every existing project in parentheses and add the
+    exclusion: `(<existing expression>) and not @billing`. For a project with
+    no `tags`, write `not @billing`. Without the parentheses the exclusion
+    does not apply to an expression that contains `or`. Without the exclusion
+    the scenario also runs in the shared-account project and in the logged-out
+    `guest` project.
+  - Where the credentials are missing, the shared `setup` fails and every
+    authenticated project stops. As `authed-admin` does, add the variable name
+    to `env` and reference it from `conditional`, so the project is left out
+    when the variable is unset. The scenario does not run in that environment.
+    Add the variable names to `.env.example` as well.
+  - Keep the new state file under `playwright/.auth/` with its own file name
+    and set `setup: true` on the project. The directory is gitignored, and the
+    state file of a `setup: true` project is deleted after the run. Supply its
+    credentials the same way as the existing account: `.env` locally and
+    secrets in CI.
+- **Restore the precondition for each attempt.** A dedicated account
+  does not help a retry, which starts from the state the previous attempt left.
+  For example, when a change from the free plan to a paid plan succeeds and a
+  later assertion fails, the retry starts on the paid plan and waits for the
+  initial "free" state that never returns. Create or restore the state for each
+  attempt in the body of the prerequisite step. Where that is not possible,
+  stop before the action with a reason using the guard in
+  [Protecting single-use seed data](#protecting-single-use-seed-data)
+  (item 7 of the specproof-implement self-review).
+
 ### 4. (Optional) Create test users
 
 If your auth provider requires pre-created users, adapt and run:
@@ -242,8 +290,50 @@ Use the [tested guard, step and seed examples](./README_ja.md#seed-guard-example
 ## Customising Page Objects
 
 `LoginPage.ts` and `ExamplePage.ts` contain `TODO` comments marking every
-selector that must be adapted to your application's DOM. Use
-`getByRole` / `getByLabel` locators rather than CSS ids wherever possible.
+selector that must be adapted to your application's DOM.
+
+Locate elements by what a user can perceive, in this order:
+
+1. `getByRole` (role and name). Start here for buttons, links, headings and
+   inputs.
+2. `getByLabel` (the label of an input).
+3. `getByText` (text you only assert on). Do not find a button or link by text
+   alone.
+4. `getByTestId`. The last resort, when none of the above identifies one
+   element.
+
+Make each locator you act on match exactly one element. For repeated elements
+such as list rows, narrow to the region or row first.
+
+Wait for results with assertions that retry until the condition holds, such as
+`await expect(locator).toBeVisible()`.
+
+- Do not use a fixed wait such as `page.waitForTimeout()`. It is too short on a
+  slow environment and wastes time on a fast one.
+- `isVisible()` and `textContent()` read once and do not wait for the value to
+  change. Use an `expect(locator)` assertion instead of comparing the value you
+  read with `expect(value)`.
+- `.not` and `toBeHidden()` pass the first time the condition holds. An
+  absence that already held before the action, such as no error being shown,
+  passes right after the action before the result is rendered. First wait
+  for a positive sign that the action finished. A row disappearing counts as
+  completion only when the same scenario confirmed the row was visible before
+  the action and the list stays on screen while that row alone disappears.
+  `toBeHidden()` then waits until the row disappears. Also wait for a positive
+  sign when the UI removes the row before the server answers (and puts it back
+  on failure), when you cannot tell whether it does, or when it swaps the whole
+  list for a loading state while refetching, because the row disappearing does
+  not prove success there.
+- `toBeHidden()` and `.not.toBeVisible()` also pass when the locator matches no
+  element, so neither a wrong locator nor a row that was never there fails.
+  Seeing the same locator in another scenario does not prove the row existed
+  in this attempt. Confirm in the same scenario, before the action, that the
+  same locator is visible.
+- Make a positive assertion hold only after the action. Asserting the URL or
+  heading that was already there passes even if the action did nothing.
+
+The `specproof-implement` skill checks step bodies for these in its
+self-review.
 
 ---
 

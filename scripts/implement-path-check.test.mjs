@@ -29,9 +29,9 @@ test("implement の自己点検は、確かめたい経路を通ったかと、�
   const review = section("7. **独立 adversarial", "8. **");
   assert.match(review, /修正を戻したら落ちるか/);
   const report = section("## レポート様式", "## Safety rules");
-  assert.match(report, /7 項目/);
+  assert.match(report, /8 項目/);
   assert.match(report, /状態を使い切るシナリオ/);
-  assert.doesNotMatch(report, /[56] ?項目/);
+  assert.doesNotMatch(report, /[567] ?項目/);
   assert.match(report, /回帰（検知を確かめた／未確認: 理由）/);
 });
 
@@ -49,8 +49,11 @@ test("状態を使い切るシナリオは、試行ごとに前提を作るか�
   assert.match(row, /自己点検の 7/);
   const skill = read("plugins/specproof/skills/specproof-implement/SKILL.md");
   const selfCheck = skill.slice(skill.indexOf("6. **gaming 自己点検"), skill.indexOf("7. **独立 adversarial"));
-  const item = selfCheck.slice(selfCheck.indexOf("7. **状態を使い切るシナリオ**"));
-  assert.ok(item.length > 0, "自己点検の 7 が無い");
+  // 7 の範囲は 8 の手前で切る。切らないと、8 にある同じ文言で 7 の確かめが通る。
+  const itemFrom = selfCheck.indexOf("7. **状態を使い切るシナリオ**");
+  const itemTo = selfCheck.indexOf("8. **待ち方と否定の確かめ**", itemFrom);
+  assert.ok(itemFrom >= 0 && itemTo > itemFrom, "自己点検の 7 が無いか、8 より後にある");
+  const item = selfCheck.slice(itemFrom, itemTo);
   assert.match(item, /試行ごとにその試行専用の状態を作るか戻すか/);
   assert.match(item, /最初の試行の失敗を先に見る/);
   assert.match(item, /確かめが無ければ本体に足して流し直す/);
@@ -66,7 +69,11 @@ test("状態を使い切るシナリオは、動詞でなく再び成り立つ�
   // 通るはずの再試行を止め、再試行の番号を鍵にすると再試行から前の試行の印が見えない。
   const skill = read("plugins/specproof/skills/specproof-implement/SKILL.md");
   const selfCheck = skill.slice(skill.indexOf("6. **gaming 自己点検"), skill.indexOf("7. **独立 adversarial"));
-  const item = selfCheck.slice(selfCheck.indexOf("7. **状態を使い切るシナリオ**"));
+  // 7 の範囲は 8 の手前で切る。切らないと、8 にある同じ文言で 7 の確かめが通る。
+  const itemFrom = selfCheck.indexOf("7. **状態を使い切るシナリオ**");
+  const itemTo = selfCheck.indexOf("8. **待ち方と否定の確かめ**", itemFrom);
+  assert.ok(itemFrom >= 0 && itemTo > itemFrom, "自己点検の 7 が無いか、8 より後にある");
+  const item = selfCheck.slice(itemFrom, itemTo);
   assert.match(item, /同じシナリオがもう一度は成り立たないか/);
   assert.match(item, /参加する、通報する、対応済みなどの印を付ける、名前や本文を変える/);
   assert.match(item, /2 回目に時間切れで落ちるものも対象/);
