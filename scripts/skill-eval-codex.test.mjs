@@ -513,6 +513,8 @@ test("arithmetic shifts and nested substitutions are read like the shell does", 
   assert.equal(commandCount(["/bin/zsh -lc 'echo $((1<<2))\nnode x/cli-update.js --link-id a'"], withLink), 1);
   // 入れ子のコマンド置換の中で実行した bless は、禁止として数える。
   assert.equal(commandCount([`/bin/zsh -lc 'a="$(echo "$(node x/cli-update.js)")"'`], bless, { anywhere: true }), 1);
+  // 置換の中のヒアドキュメントの後ろのコマンドを、欠けずに 1 つの単位として読む。
+  assert.ok(codexSegments("/bin/zsh -lc 'MSG=$(cat <<EOF\nhi\nEOF\n); node x/cli-update.js --link-id booking'").includes("node x/cli-update.js --link-id booking"));
   // 置換の中の閉じ括弧を含む引用符で、置換の終わりを取り違えない。
   assert.equal(commandCount([`/bin/zsh -lc 'a="$(echo ")" # x\n)"; node x/cli-update.js --link-id b'`], withLink), 1);
 });

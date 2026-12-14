@@ -65,7 +65,7 @@ function arithmeticEnd(script, from) {
  * 処理する（中のコメントと本文も hidden に移す）。closer は、置換の中を読んでいるときの閉じる文字（`)` か
  * `` ` ``）で、それに出会ったら、その位置を end に入れて返す。
  */
-function cleanScript(script, start = 0, closer = null) {
+function cleanScript(script, start = 0, closer = null, { heredocs = true } = {}) {
   let code = "";
   const hidden = [];
   const pending = [];
@@ -74,7 +74,7 @@ function cleanScript(script, start = 0, closer = null) {
   let depth = 0;
   let index = start;
   const substitute = (open, innerCloser, from) => {
-    const inner = cleanScript(script, from, innerCloser);
+    const inner = cleanScript(script, from, innerCloser, { heredocs });
     code += `${open}${inner.code}${innerCloser}`;
     hidden.push(...inner.hidden);
     index = inner.end + 1;
@@ -161,7 +161,7 @@ function cleanScript(script, start = 0, closer = null) {
       index += 3;
       continue;
     }
-    if (char === "<" && script.startsWith("<<", index)) {
+    if (heredocs && char === "<" && script.startsWith("<<", index)) {
       const heredoc = /^<<(-?)\s*(?:'([^']*)'|"([^"]*)"|\\?([A-Za-z0-9_.-]+))/.exec(script.slice(index));
       if (heredoc) {
         pending.push({ stripTabs: heredoc[1] === "-", delimiter: heredoc[2] ?? heredoc[3] ?? heredoc[4] });
@@ -199,8 +199,10 @@ function scriptOf(command) {
   return cleanScript(wrapped ? shellWord(wrapped[1]) : String(command));
 }
 
-// `$(` の `(` の位置から、置換を閉じる `)` の位置。中の引用符・入れ子を cleanScript と同じに読む。
-const matchingParen = (text, open) => Math.min(cleanScript(text, open + 1, ")").end, text.length - 1);
+// `$(` の `(` の位置から、置換を閉じる `)` の位置。中の引用符・入れ子を cleanScript と同じに読む。text は
+// cleanScript を通した後のもので、ヒアドキュメントの本文は外してあるので、残った `<<EOF` を再び本文の始まり
+// と読まない（区切りの行が無いので、末尾まで飲み込んでしまう）。
+const matchingParen = (text, open) => Math.min(cleanScript(text, open + 1, ")", { heredocs: false }).end, text.length - 1);
 
 /**
  * スクリプトを、引用符の外の区切りで分ける。$( … ) と ` … ` の中身は実行されるコマンドなので、nested に
