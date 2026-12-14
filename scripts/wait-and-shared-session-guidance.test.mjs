@@ -80,11 +80,15 @@ test("Playwright 雛形の README は、要素の探し方の順と待ち方を�
   assert.match(ja, /先に、操作が終わったことを示す表示を肯定で待ちます/);
   // 別のシナリオでの確認は、今回の試行でその行があった証拠にならない。
   assert.match(ja, /行が消えたことだけで完了とみなせるのは、同じシナリオの中で、操作の前にその行が見えていることを確かめていて/);
-  assert.match(ja, /画面が応答の前に行を消すか分からないとき/);
+  // 完了の表示も待つ場合は 3 つ。どれかが抜けると、失敗して行が戻る前に消失の確認が通る。
+  const waitAlsoJa = ja.match(/画面が応答の前に行を消す作り（[^）]*）、[^。]*完了を示す表示も肯定で待ちます。/);
+  assert.ok(waitAlsoJa, "完了の表示も待つ場合の一文が見つからない");
+  assert.match(waitAlsoJa[0], /画面が応答の前に行を消す作り（失敗すると行が戻る）/);
+  assert.match(waitAlsoJa[0], /消すかどうか分からないとき/);
+  assert.match(waitAlsoJa[0], /一覧ごと読み込み中の表示に置き換わる作り/);
   assert.match(ja, /今回の試行で存在した証拠にはならない/);
   assert.match(ja, /同じシナリオの操作の前に、同じ locator が見えることを確かめます/);
   assert.doesNotMatch(ja, /別のシナリオか操作の前の確認で確かめます/);
-  assert.match(ja, /一覧ごと読み込み中の表示に置き換わる作りでは、完了を示す表示も肯定で待ちます/);
   assert.match(ja, /自己点検の 8/);
 
   const en = section(read("templates/playwright/README.md"), "## Customising Page Objects", "## Traceability");
@@ -98,12 +102,16 @@ test("Playwright 雛形の README は、要素の探し方の順と待ち方を�
   assert.match(en, /`\.not` and `toBeHidden\(\)` pass the first time the condition holds/);
   assert.match(en, /Make a positive assertion hold only after the action/);
   assert.match(en, /First wait\s+for a positive sign that the action finished/);
-  assert.match(en, /A row disappearing counts as completion only when the same scenario\s+confirmed the row was visible before the action/);
-  assert.match(en, /When you cannot tell whether the UI removes the row before the\s+server answers/);
+  assert.match(en, /A row disappearing counts as\s+completion only when the same scenario confirmed the row was visible before\s+the action/);
+  // 行の折り返しに左右されないよう、切り出した一文の空白をそろえてから照合する。
+  const waitAlsoEn = en.match(/Also wait for a positive\s+sign when[^.]*\./)?.[0].replace(/\s+/g, " ");
+  assert.ok(waitAlsoEn, "the sentence listing when to also wait is missing");
+  assert.match(waitAlsoEn, /the UI removes the row before the server answers \(and puts it back on failure\)/);
+  assert.match(waitAlsoEn, /when you cannot tell whether it does/);
+  assert.match(waitAlsoEn, /swaps the whole list for a loading state/);
   assert.match(en, /does not prove the row existed\s+in this attempt/);
   assert.match(en, /Confirm in the same scenario, before the action, that the\s+same locator is visible/);
   assert.doesNotMatch(en, /visible in another scenario or before the action/);
-  assert.match(en, /swaps the whole list for a loading state, also\s+wait for a positive sign/);
 });
 
 test("Playwright 雛形の README は、保存したログイン状態がサーバー側の状態を共有すると書いている", () => {

@@ -316,12 +316,14 @@ Wait for results with assertions that retry until the condition holds, such as
 - `.not` and `toBeHidden()` pass the first time the condition holds. An
   absence that already held before the action, such as no error being shown,
   passes right after the action before the result is rendered. First wait
-  for a positive sign that the action finished. A row disappearing counts as completion only when the same scenario
-  confirmed the row was visible before the action and the list stays on screen
-  while that row alone disappears. `toBeHidden()` then waits until the row
-  disappears. When you cannot tell whether the UI removes the row before the
-  server answers, or when it swaps the whole list for a loading state, also
-  wait for a positive sign.
+  for a positive sign that the action finished. A row disappearing counts as
+  completion only when the same scenario confirmed the row was visible before
+  the action and the list stays on screen while that row alone disappears.
+  `toBeHidden()` then waits until the row disappears. Also wait for a positive
+  sign when the UI removes the row before the server answers (and puts it back
+  on failure), when you cannot tell whether it does, or when it swaps the whole
+  list for a loading state while refetching, because the row disappearing does
+  not prove success there.
 - `toBeHidden()` and `.not.toBeVisible()` also pass when the locator matches no
   element, so neither a wrong locator nor a row that was never there fails.
   Seeing the same locator in another scenario does not prove the row existed
