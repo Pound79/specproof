@@ -33,6 +33,10 @@ For a change in requirements, describe the expected user-visible behavior in `do
 
 To check the test with a mutation, temporarily change the increment in `Counter.increment()` to zero. Run the same device test and check that it reports an expected count of 1 and an actual display of 0. Restore the increment to 1 and run it again.
 
+## Drift check and pull request comments
+
+`specproof init` also adds `.github/workflows/specproof-drift-check.yml`, which runs `specproof-check --strict` on every pull request. The workflow posts the result as a comment on pull requests from branches in the same repository, and edits that comment on later pushes. It posts nothing when there is no drift, no warning and no earlier comment. Only the `comment` job gets the `pull-requests: write` permission. The job that checks out the pull request and runs the engine fetched from npm uses a read-only token. Pull requests from forks get no comment; annotations and the drift-check job status report the result. If you do not want the comment, delete the `comment` job from the generated workflow. If `drift-check comment` is a required status check, remove it from the required checks first. For branch protection and CODEOWNERS, see [what the drift gate does not guarantee](https://github.com/Pound79/specproof/blob/main/docs/security-model_en.md#protecting-the-drift-gate); for network access, see the [network destinations](https://github.com/Pound79/specproof/blob/main/docs/security-model_en.md#network-destinations).
+
 ## Checking an unpublished build
 
 When testing a source build before its KMP support reaches npm, set `SPECPROOF_ROOT` to the built specproof checkout and run these commands in the directory containing the generated `specproof.config.yaml`. If you scaffolded before publication, update the pins in both `specproof.config.yaml` and `.github/workflows/specproof-drift-check.yml` to the KMP-capable version once it is published on npm.

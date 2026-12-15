@@ -441,6 +441,16 @@ missing. The sample `features/example.feature` is not registered in
 `specproof init`. Register the feature in a link, or delete the sample, in your
 first pull request. See [what the drift gate does not guarantee](https://github.com/Pound79/specproof/blob/main/docs/security-model_en.md#protecting-the-drift-gate).
 
+The workflow also posts the result as a comment on pull requests from branches in
+the same repository, and edits that comment on later pushes. It posts nothing when
+there is no drift, no warning and no earlier comment. Only the `comment` job gets the
+`pull-requests: write` permission. The job that checks out the pull request and runs
+the engine fetched from npm uses a read-only token. Pull requests from forks get no
+comment; annotations and the drift-check job status report the result. If you do not
+want the comment, delete the `comment` job from the generated workflow. If
+`drift-check comment` is a required status check, remove it from the required checks
+first. See the [network destinations](https://github.com/Pound79/specproof/blob/main/docs/security-model_en.md#network-destinations).
+
 ---
 
 ## BDD Methodology Pointers
