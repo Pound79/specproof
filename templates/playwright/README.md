@@ -347,7 +347,11 @@ Wait for results with assertions that retry until the condition holds, such as
   the step passes. First wait positively with
   `await expect(rows).toHaveCount(n)`, or for a sign that the whole list has
   finished loading, and read after that. `toHaveCount(n)` alone is a wait only
-  when that count cannot hold before the action. When the expected count is 0,
+  when that count cannot hold before the action and cannot hold for a moment
+  while the list is loading. A list that renders in batches passes through 3
+  rows on its way to 5, so a check that expects 3 passes there. When you cannot
+  rule that out, first wait positively for a sign that the whole list has
+  finished loading. When the expected count is 0,
   or the same as before the update, it also passes on the page before loading,
   so first wait positively for a sign that this load finished. Use a sign that
   appears only after the action (a completion notice, the new content of the

@@ -24,7 +24,9 @@ test("Playwright 雛形の README は、待たずに読む件数と一覧の読�
   assert.match(ja, /1 行目が見えたことは待つ相手にしません/);
   assert.doesNotMatch(ja, /少なくとも 1 行目が見えること/);
   // 0 件や更新前と同じ件数は読み込む前にも成り立つので、toHaveCount だけでは待てない。
-  assert.match(ja, /`toHaveCount\(n\)` だけで待てるのは、その件数が操作の前には成り立たないときだけです/);
+  // 分けて描画する一覧では、期待の件数を途中で一時的に通る。
+  assert.match(ja, /`toHaveCount\(n\)` だけで待てるのは、その件数が操作の前には成り立たず、読み込みの途中でも一時的に成り立たないときだけです/);
+  assert.match(ja, /途中で成り立たないと言えなければ、一覧全体を読み終えたことを示す表示を先に肯定で待ちます/);
   assert.match(ja, /0 件を期待するときや、更新の前と同じ件数を期待するときは/);
   assert.match(ja, /今回の読み込みが終わったことを示す表示を先に肯定で待ちます。目印は操作の後にだけ出るもの/);
   // 操作の前から出ている件数や空の案内を待つと、再取得の前に通る。
@@ -37,7 +39,11 @@ test("Playwright 雛形の README は、待たずに読む件数と一覧の読�
   assert.match(en, /`await expect\(rows\)\.toHaveCount\(n\)`/);
   assert.match(en, /Do not wait for the first row only/);
   assert.doesNotMatch(en, /at least the first row/);
-  assert.match(en, /`toHaveCount\(n\)` alone is a wait only when that count cannot hold before the action/);
+  assert.match(
+    en,
+    /`toHaveCount\(n\)` alone is a wait only when that count cannot hold before the action and cannot hold for a moment while the list is loading/,
+  );
+  assert.match(en, /When you cannot rule that out, first wait positively for a sign that the whole list has finished loading/);
   assert.match(en, /When the expected count is 0, or the same as before the update/);
   assert.match(en, /first wait positively for a sign that this load finished\. Use a sign that appears only after the action/);
   assert.match(en, /A count or an empty-list message already shown before the action is not a sign/);
