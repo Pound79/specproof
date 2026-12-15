@@ -91,6 +91,28 @@ test("製品の変更を置く場所の省略は同じブランチに置く明�
   assert.match(skill, /`separateBranch`/);
 });
 
+// page object を持たない構成は layout.pagesDir を書かない。pagesDir を読む skill が、未設定を
+// 「必須値の未設定」として止まらず、代わりに読む範囲をリポジトリ内に限っていることを確かめる。
+test("pagesDir の省略は page object を持たない構成として扱う明示済み fallback がある", () => {
+  for (const distribution of [".agents/skills", "plugins/specproof/skills"]) {
+    for (const name of ["specproof-bootstrap", "specproof-sync", "specproof-setup"]) {
+      const skill = read(`${distribution}/${name}/SKILL.md`).replace(/\s+/g, " ");
+      // page object の有無を pagesDir だけで決めない。fixtures と食い違えば推測せず確かめる。
+      assert.ok(
+        skill.includes(
+          "`layout.pagesDir` は任意。未設定で、`{{config:fixtures}}` にも page object の fixture が無ければ、page object を持たない構成 として扱う。",
+        ),
+        `${distribution}/${name}`,
+      );
+      assert.ok(skill.includes("page object の場所を推測せずユーザーに確かめる"), `${distribution}/${name}`);
+      assert.doesNotMatch(skill, /未設定は page object を持たない構成という明示済みの意味/);
+    }
+    const bootstrap = read(`${distribution}/specproof-bootstrap/SKILL.md`);
+    assert.match(bootstrap, /import している、リポジトリ内のソースファイルだけを読む/);
+    assert.match(bootstrap, /`\.env\*`・\s*ログイン状態の保存ファイル・`node_modules`・リポジトリの外のパスは読まない/);
+  }
+});
+
 // この環境では Dart を実行できないため、tool/smoke.dart と suite からタグ式の組み立て部分
 // （既定値・検証の正規表現・文字列の補間）を取り出して JS で評価し、テンプレートの設定から
 // runner に届くタグ式を求める。組み立ての形が変わったら取り出しが失敗して気づける。

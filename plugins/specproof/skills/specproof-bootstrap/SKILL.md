@@ -63,6 +63,7 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
 解決が必要な主な値:
 - マニフェストパス: `{{config:layout.manifest}}`
 - features/steps/pages の配置: `{{config:layout.featuresDir}}` / `{{config:layout.stepsDir}}` / `{{config:layout.pagesDir}}`
+  （`layout.pagesDir` は任意。未設定のときの扱いは「設定解決の境界」に従う）
 - ドラフト出力先: `{{config:layout.scratchDir}}`
 - 生成・検証コマンド: `{{config:commands.generate}}` / `{{config:commands.typecheck}}` / `{{config:commands.smoke}}`
 - トレーサビリティコマンド: `{{config:commands.traceabilityUpdate}}` / `{{config:commands.traceabilityCheck}}` / `{{config:commands.traceabilityList}}`
@@ -118,7 +119,9 @@ impl から生成した feature は「**今こう動いている**」の読め�
 1. 対象ドメインの実装と既存テストを読む:
    - UI ページ（`{{config:layout.implGlobs}}` が指す実装ファイル群）
    - 既存 `{{config:layout.featuresDir}}/<domain>.feature` と対応 `{{config:layout.stepsDir}}/*{{config:layout.stepFileSuffix}}`、page object
-     （`{{config:layout.pagesDir}}/*{{config:layout.stepFileExt}}`）
+     （`{{config:layout.pagesDir}}/*{{config:layout.stepFileExt}}`。page object を持たない構成（「設定解決の境界」）なら、代わりに
+     `{{config:layout.stepsDir}}` の step が import している、リポジトリ内のソースファイルだけを読む。`.env*`・
+     ログイン状態の保存ファイル・`node_modules`・リポジトリの外のパスは読まない）
 2. **観測可能な振る舞いだけ**を列挙する。ブラックボックス厳守:
    step 文に内部 API 名・セレクタ・内部定数（`{{config:examples.internalConstants}}` に列挙された値など）を書かない。
    入力・ボタン活性条件・結果表示・空状態・エラー表示・ローディング/非同期完了の可視状態を網羅。
@@ -251,6 +254,8 @@ impl から生成した feature は「**今こう動いている**」の読め�
 キー名と必要な編集を示して停止し、consumer 固有値を推測しない。
 
 `agents` は未設定時のインライン自己レビューという明示済み fallback を使用できる。
+`layout.pagesDir` は任意。未設定で、`{{config:fixtures}}` にも page object の fixture が無ければ、page object を持たない構成
+として扱う。fixture があるのに未設定なら、page object の場所を推測せずユーザーに確かめる。指す先が無いときは止まる。
 `conventions.i18nLintPlugin: none` は専用 plugin がないという明示値であり、検査成功を意味しない。
 `examples` は説明用の例であり、実際の仕様・既存ファイルの存在を保証しない。
 Flutter の `projects` / `env` / `environments` は skill 用の宣言で、Dart runner へ自動注入されない。

@@ -22,12 +22,13 @@ const main = async (): Promise<void> => {
   if (config.pagesDir) {
     const { pagesDir: configuredPagesDir } = config;
     // 既定のエラーは実行環境の絶対パスを含む（公開の CI ログに出る）。設定の値で知らせる。
+    // page object を持たない構成はキーを書かないのが正しい設定なので、その直し方も添える。
     const dirents = await readdir(resolveWithinRoot(config.repoRoot, configuredPagesDir), {
       withFileTypes: true,
     }).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
       throw new Error(
-        `pages directory ${printable(JSON.stringify(configuredPagesDir))} (layout.pagesDir or --pages-dir) is not a directory in the repository`,
+        `pages directory ${printable(JSON.stringify(configuredPagesDir))} (layout.pagesDir or --pages-dir) is not a directory in the repository. If the suite has no page objects, remove layout.pagesDir (and --pages-dir) to skip candidate discovery`,
       );
     });
     pageFileNames = dirents.filter((dirent) => dirent.isFile()).map((dirent) => dirent.name);
