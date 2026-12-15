@@ -145,4 +145,7 @@ test("traceability の README は、step-order を分けるときの型を書い
   assert.match(en, /With `strictFeatureLint` on, `--strict` fails/);
   // 既存の段落の途中に差し込まない（「Likewise」が前の文を指したまま）。
   assert.match(enText, /`possible-contradiction` warnings are printed; `--json` has them all\.\nLikewise at most 20/);
+  // 表示の上限の段落の直後に「also leave out」の段落が続く（間に差し込まない）。
+  assert.match(enText, /run with --json for the full list\)`\.\n\nThe text output and annotations also leave out/);
+  assert.match(enText, /`--strict` fails, so decide on the split and the seed\n  first\.\n\nBecause `unregistered-impl`/);
 });

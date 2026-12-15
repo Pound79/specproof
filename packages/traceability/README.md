@@ -190,6 +190,15 @@ always printed in full. When a capped kind goes past its limit, the text output
 adds one line per kind, such as
 `...and 681 more unregistered-impl (shown 20 of 701; run with --json for the full list)`.
 
+The text output and annotations also leave out `unregistered-impl` warnings
+for files that look like tests or generated files (`*.test.*`, `*.spec.*`,
+`__tests__/`, `__mocks__/`, `*_test.dart`, `*.g.dart`, `*.freezed.dart`,
+`*.mocks.dart`), and print one line with their count instead. Pass
+`--include-tests` to list them. `--json` and the exit code always include them,
+and they are listed whenever `strictUnregisteredImpl: true` makes them fail
+under `--strict`. To stop counting them at all, set `layout.implExcludeGlobs`
+(`specproof init` writes the usual globs for the detected framework).
+
 A `step-order` warning usually means one scenario acts and checks twice. Split
 it into one scenario per behavior. Splitting changes the feature text, so an
 agent proposes it and a person decides (escalation 1 of `specproof-implement`).
@@ -212,15 +221,6 @@ earlier action, split it this way:
   added, keep the warning and return the reason to a person. With
   `strictFeatureLint` on, `--strict` fails, so decide on the split and the seed
   first.
-
-The text output and annotations also leave out `unregistered-impl` warnings
-for files that look like tests or generated files (`*.test.*`, `*.spec.*`,
-`__tests__/`, `__mocks__/`, `*_test.dart`, `*.g.dart`, `*.freezed.dart`,
-`*.mocks.dart`), and print one line with their count instead. Pass
-`--include-tests` to list them. `--json` and the exit code always include them,
-and they are listed whenever `strictUnregisteredImpl: true` makes them fail
-under `--strict`. To stop counting them at all, set `layout.implExcludeGlobs`
-(`specproof init` writes the usual globs for the detected framework).
 
 Because `unregistered-impl` / `unregistered-spec-heading` don't escalate
 under `--strict` without their opt-in flags, `check --json` annotates every
