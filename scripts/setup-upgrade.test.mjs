@@ -47,6 +47,9 @@ test("setup は版を上げるときに、雛形の差を版の間のファイ�
     assert.match(section, /OS の一時 ディレクトリの下に新しい空のディレクトリを作り/, distribution);
     // 生成した雛形で導入済みのファイルを上書きしない。差を示して、取り込みは提案だけにする。
     assert.match(section, /導入済みのファイルは書き換えない/, distribution);
+    // 利用側の書き換えと雛形の更新を分けるには、旧版の雛形と比べる。分けられなければ推測しない。
+    assert.match(section, /導入済みの版の `init` も同じ形で別の新しい空のディレクトリで流し/, distribution);
+    assert.match(section, /推測で分けず、由来の分からない差として示す/, distribution);
     // 設定から読んだ値は形を確かめてからコマンドに入れる。
     assert.match(section, /外れる値はコマンドに入れず、値を示して止まる/, distribution);
     // init は起動したディレクトリの中にしか書かない。リポジトリの中で流し直すと雛形のファイルが足される。
@@ -83,6 +86,14 @@ test("setup は版を上げるときに、足された規則を既存の step �
       distribution,
     );
     assert.match(section, /監査を始めずにその規則を示して止まる/, distribution);
+    // 規則は skill と雛形の外（方法論、traceability の README の step-order の扱いなど）にもある。
+    // 読む場所が無いと、正しい版を読んでいても「見つからない」で止まる。
+    assert.match(section, /`https:\/\/github\.com\/Pound79\/specproof\/blob\/v<上げる先の版>\/docs\/methodology\.md`/, distribution);
+    assert.match(
+      section,
+      /`https:\/\/github\.com\/Pound79\/specproof\/blob\/v<上げる先の版>\/packages\/traceability\/README_ja\.md`/,
+      distribution,
+    );
     // 修正の後の検証ゲートは、設定のコマンドの確認を取り直してから流す。
     assert.match(section, /「設定のコマンドを実行する前の確認」を取り直す/, distribution);
   }

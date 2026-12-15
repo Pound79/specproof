@@ -142,7 +142,7 @@ PR が書ける文字列（コミットの件名、manifest のパスや見出�
 | 同梱の drift-check ワークフロー | npm レジストリ（既定は registry.npmjs.org） | `npx` でエンジンを取得する | なし |
 | 同梱の drift-check ワークフロー | GitHub REST API | PR のコメントの一覧・作成・更新、PR の head の確認 | ワークフローの `GITHUB_TOKEN`（`contents: read`・`pull-requests: write`） |
 | AI skill | npm レジストリ | `npx` で CLI・エンジンを取得する（setup、`commands.traceability*`） | なし |
-| AI skill | GitHub の公開ページ | 版を上げるとき、上げる先の版のタグの CHANGELOG と、その版の skill を読む（setup §7） | なし |
+| AI skill | GitHub の公開ページ | 版を上げるとき、上げる先の版のタグの CHANGELOG と、その版の skill・方法論・traceability の README を読む（setup §7） | なし |
 | AI skill | GitHub（`gh` CLI または GitHub の connector） | ブランチの push と PR の作成（sync など） | 利用者の環境の資格情報 |
 | AI skill | テスト対象のアプリ（`env.baseUrl`） | `commands.smoke` の実行 | テスト用アカウント（`.env`） |
 

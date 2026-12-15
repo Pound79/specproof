@@ -76,7 +76,7 @@ When a skill copies PR-controlled text into a report or PR description, the skil
 | Bundled drift-check workflow | npm registry, by default registry.npmjs.org | Fetch the engine with `npx` | None |
 | Bundled drift-check workflow | GitHub REST API | List, create and update PR comments and check the PR head | Workflow `GITHUB_TOKEN` with `contents: read` and `pull-requests: write` |
 | AI skills | npm registry | Fetch the CLI and engine with `npx` during setup or through `commands.traceability*` | None |
-| AI skills | Public GitHub pages | Read the changelog at the target version tag during upgrades, and the skills of that version (setup §7) | None |
+| AI skills | Public GitHub pages | Read the changelog at the target version tag during upgrades, and the skills, methodology and traceability README of that version (setup §7) | None |
 | AI skills | GitHub through `gh` or a GitHub connector | Push branches and create PRs during sync and other workflows | Credentials in the user's environment |
 | AI skills | Application under test at `env.baseUrl` | Execute `commands.smoke` | Test account from `.env` |
 
