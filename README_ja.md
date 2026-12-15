@@ -67,7 +67,9 @@ config を書く必要も、scaffold を実行する必要も、フラグを覚�
   |-- 5. 追跡      spec <-> impl <-> feature の drift を SHA-256 で検知
   |
   '-- 6. Guard     PR drift-check ワークフロー（.github/workflows/）を scaffold し、
-                   spec/impl/feature の drift がマージ前に CI で落ちるようにする
+                   spec/impl/feature の drift がマージ前に CI で落ちるようにする。
+                   同じリポジトリの PR には結果をコメントで書く
+                   （pull-requests: write は comment ジョブだけ）
 ```
 
 重要な判断はすべてあなたのもの。AI は提案し、あなたが裁定します。
