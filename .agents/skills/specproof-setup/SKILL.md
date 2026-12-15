@@ -131,7 +131,9 @@ npx -y @pound79/specproof init --adapter {{adapter}} --dir {{dir}}
   不明なら `en` のまま。
 - **`layout.*`** — 実際のディレクトリ構成に合わせる:
   - `pagesDir`: 既存の Page Object / Widget のディレクトリがあればそのパス。page object を持たず、step と
-    共通の部品だけで書く構成ならキーを消す（任意のキー。存在しないパスを残すと `specproof-list` が失敗する）
+    共通の部品だけで書く構成ならキーを消す（任意のキー。存在しないパスを残すと `specproof-list` が失敗する）。
+    消すときは、雛形が置いた page object の `fixtures`（存在しないファイルを指すもの）も消して `fixtures: {}` に
+    することを同じ提案に含める。残すと、bootstrap と sync が page object の場所を毎回ユーザーに確かめる
   - `implGlobs`: 実装ファイルの glob パターン
   - `textConstants`: i18n / 定数ファイルのパス
 - **`projects`** — `.env.example` に admin 系の変数があれば `authed-admin` プロジェクトを有効化。
@@ -151,7 +153,8 @@ npx -y @pound79/specproof init --adapter {{adapter}} --dir {{dir}}
     （`environments` は必須フィールドなので最低 1 エントリは必要）
 
 **調整しないもの**:
-- `tags`, `commands`, `fixtures` — 生成したサンプルを使う場合はテンプレートの値を使う。
+- `tags`, `commands`, `fixtures` — 生成したサンプルを使う場合はテンプレートの値を使う（`pagesDir` を消すときの
+  `fixtures` は上の `layout.*` に従う）。
 - Gherkin 生成スタイル — `idiomGuide` で制御（テンプレート既定は E2E パッケージの README）。
 
 ## 5. 次の手順の案内（実行はしない）

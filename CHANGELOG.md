@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   エラーの末尾に、page object が無ければ `layout.pagesDir`（と `--pages-dir`）を消せばよいことを添えた。
   終了コードは 2 のまま。skill は、`pagesDir` が未設定で `fixtures` にも page object の fixture が無いときに、
   page object を持たない構成として扱う。bootstrap は step が import しているリポジトリ内のソースファイルを
-  読み、sync は既存の steps の書き方に倣い、setup はキーを消すよう提案する。fixture があるのに未設定なら、
+  読み、sync は既存の steps の書き方に倣い、setup はキーと、雛形が置いた page object の `fixtures` を消すよう提案する。fixture があるのに未設定なら、
   page object の場所をユーザーに確かめる。
 - `layout.pagesDir` is now documented as optional (the config reference and the Playwright
   template marked it required). Set it when the suite has page objects, and leave it out when
@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hint to remove `layout.pagesDir` (and `--pages-dir`) when there are no page objects; the exit code
   is still 2. The skills treat a suite as having no page objects when `pagesDir` is unset and
   `fixtures` lists no page-object fixture: bootstrap reads the in-repo source files the steps
-  import, sync follows the existing steps, and setup suggests removing the key. When a fixture
+  import, sync follows the existing steps, and setup suggests removing the key together with the template's page-object `fixtures`. When a fixture
   exists but `pagesDir` is unset, they ask the user where the page objects are.
 
 ## [0.12.0] - 2026-12-15

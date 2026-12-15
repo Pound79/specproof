@@ -107,6 +107,9 @@ test("pagesDir の省略は page object を持たない構成として扱う明�
       assert.ok(skill.includes("page object の場所を推測せずユーザーに確かめる"), `${distribution}/${name}`);
       assert.doesNotMatch(skill, /未設定は page object を持たない構成という明示済みの意味/);
     }
+    // pagesDir を消すのに雛形の page object の fixtures を残すと、以後の skill が毎回確かめに来る。
+    const setup = read(`${distribution}/specproof-setup/SKILL.md`).replace(/\s+/g, " ");
+    assert.ok(setup.includes("も消して `fixtures: {}` に することを同じ提案に含める"), `${distribution}/specproof-setup`);
     const bootstrap = read(`${distribution}/specproof-bootstrap/SKILL.md`);
     assert.match(bootstrap, /import している、リポジトリ内のソースファイルだけを読む/);
     assert.match(bootstrap, /`\.env\*`・\s*ログイン状態の保存ファイル・`node_modules`・リポジトリの外のパスは読まない/);
