@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-15
+
 ### Security
 
 - PR と main への push で gitleaks を実行し、checkout したコミットから辿れる履歴の秘密情報を検査する
@@ -14,60 +16,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   形式しか検出しないため、その他の形式を補う。gitleaks はリリースのバイナリを版と SHA-256 で固定し、
   検出した値はログに出さない。リポジトリ内の `.gitleaks.toml`・`gitleaks:allow`・`.gitattributes` では
   検出を消せず、`.gitleaksignore` があると失敗する。既定の規則が外すパス（lockfile、`node_modules/`
-  など）と検査しない対象は `docs/quality-gates.md` に記載した。
+  など）と検査しない対象は `docs/quality-gates.md` に記載した。(#133)
 - Pull requests and pushes to main now run gitleaks over the history reachable from the checked-out
   commit (`.github/workflows/secret-scan.yml`). GitHub secret scanning on this public repository
   only matches provider patterns, so gitleaks covers other common forms. The gitleaks release binary
   is pinned by version and SHA-256, and detected values are redacted from the log. An in-repo
   `.gitleaks.toml`, `gitleaks:allow` comment or `.gitattributes` cannot suppress a finding, and a
   `.gitleaksignore` fails the scan. The paths the default rules skip (lockfiles, `node_modules/`
-  and others) and what is not scanned are listed in `docs/quality-gates_en.md`.
+  and others) and what is not scanned are listed in `docs/quality-gates_en.md`. (#133)
 - PR と main への push で zizmor を実行し、このリポジトリのワークフローと、`specproof init` が配る
   雛形のワークフロー（`templates/*/github-workflows/`）を静的に検査する（`.github/workflows/zizmor.yml`）。
   zizmor は action の SHA で版とハッシュを固定し、オンラインの検査は使わない。リポジトリ内の
   `zizmor.yml` や `.gitignore` では規則を無効にしたりワークフローを外したりできず、PR が置いた
-  `pip.py` なども action の中で動かない。
+  `pip.py` なども action の中で動かない。(#134)
 - Pull requests and pushes to main now run zizmor over this repository's workflows and the
   workflows that `specproof init` ships from `templates/*/github-workflows/`
   (`.github/workflows/zizmor.yml`). The pinned action SHA fixes the zizmor version and hashes,
   online audits are off, an in-repo `zizmor.yml` or `.gitignore` cannot disable rules or hide
-  a workflow, and a `pip.py` or similar added by a PR does not run inside the action.
+  a workflow, and a `pip.py` or similar added by a PR does not run inside the action. (#134)
 
 ### Changed
 
 - `specproof-implement` の自己点検に 8 項目目「待ち方と否定の確かめ」を足した（レポートの自己点検も
   8 項目）。固定の時間待ち、1 回だけ読み取った値の比較、結果が出る前の否定の確認、操作の前の画面でも
   成り立つ肯定の確認を、step の本体について確かめる。方法論のバケット A にも、操作の後の
-  「表示されない」は結果が出たことを肯定で待ってから確かめると書いた。
+  「表示されない」は結果が出たことを肯定で待ってから確かめると書いた。(#136)
 - The `specproof-implement` self-review has an eighth item for waits and negative assertions (the
   report lists eight items). It checks step bodies for a fixed sleep, a comparison of a value read
   once, an absence asserted before the result appears, and a positive assertion that already held
   before the action. The methodology now says to wait for a positive sign that an action finished
-  before asserting an absence.
+  before asserting an absence. (#136)
 - Playwright 雛形の README に、要素の探し方の順（role → label → text → test id）と待ち方、保存した
   ログイン状態を共有するシナリオがサーバー側の状態も共有すること（順序や再試行で落ちる原因）と
-  その避け方を書いた。
+  その避け方を書いた。(#136)
 - The Playwright scaffold README now lists the locator order (role, label, text, test id) and how
   to wait, and explains that scenarios sharing a saved login state also share server-side state,
-  which causes order-dependent and retry failures, with ways to avoid it.
+  which causes order-dependent and retry failures, with ways to avoid it. (#136)
 - README に「specproof がやらないこと」を足した（テストランナーを持たない、GREEN を認定しない、
   AI の判断で合否を付けない、落ちたシナリオを期待値を変えて通さない）。方法論には、再生成を禁じる背景になる研究への参照と、
   入力バリエーションが見ない失敗（実装を壊しても落ちないテスト）に対する mutation testing の
-  位置づけを足した。
+  位置づけを足した。(#137)
 - The README now has a "What specproof does not do" section (it has no test runner, does not
   certify GREEN, does not let AI judgment set pass or fail, and does not make a failing scenario pass
   by changing what it expects). The methodology now cites research behind
   the regeneration ban and explains where mutation testing fits for the failure that varying inputs
-  does not reveal, a test that still passes when the product is broken.
+  does not reveal, a test that still passes when the product is broken. (#137)
+- `specproof init` が配る drift-check ワークフロー（Flutter・KMP・Playwright）の
+  `actions/setup-node` を v7.2.0 の SHA に、Playwright 雛形の `@biomejs/biome` を 2.6.10 に
+  上げた。(#130, #131)
+- The drift-check workflows that `specproof init` ships (Flutter, KMP, Playwright) now pin
+  `actions/setup-node` to the v7.2.0 SHA, and the Playwright scaffold uses `@biomejs/biome`
+  2.6.10. (#130, #131)
 
 ### Fixed
 
 - `specproof-implement` と `specproof-bootstrap` が案内する E2E の README の節に、KMP の
-  「シナリオと根拠を追加する」を足した。プラグインの説明文とキーワードに KMP を足した。
+  「シナリオと根拠を追加する」を足した。プラグインの説明文とキーワードに KMP を足した。(#126)
 - `specproof-implement` and `specproof-bootstrap` now point KMP users to the "シナリオと根拠を追加する"
   (Add a scenario and record its source) section of the E2E README. The plugin description and
-  keywords now mention KMP.
-
+  keywords now mention KMP. (#126)
 ## [0.11.0] - 2026-12-04
 
 ### Added
@@ -1634,7 +1641,8 @@ Initial public release.
 - Community health files (CONTRIBUTING, CODE_OF_CONDUCT, SECURITY), issue/PR
   templates, Dependabot, and CODEOWNERS.
 
-[Unreleased]: https://github.com/Pound79/specproof/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/Pound79/specproof/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/Pound79/specproof/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Pound79/specproof/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/Pound79/specproof/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Pound79/specproof/compare/v0.8.0...v0.9.0
