@@ -33,6 +33,10 @@ sh gradlew :androidApp:connectedDebugAndroidTest
 
 変異を試すには共有実装の `Counter.increment()` で加算量を一時的に 0 にし、同じ端末テストで期待値 1 と実際の表示 0 が報告されることを確認します。加算量を 1 に戻して再実行します。
 
+## drift の検査と PR のコメント
+
+`specproof init` は `.github/workflows/specproof-drift-check.yml` も置き、PR ごとに `specproof-check --strict` を実行します。このワークフローは、同じリポジトリのブランチから出た PR に結果をコメントで投稿し、以後の push ではそのコメントを書き換えます。drift も警告も無く、既存のコメントも無いときは投稿しません。`pull-requests: write` の権限は `comment` ジョブだけに与えます。PR を checkout して npm から取得したエンジンを実行するジョブは、読み取り専用のトークンで動きます。fork からの PR にはコメントせず、注釈と drift-check ジョブの成否で結果を示します。コメントが不要なら、生成したワークフローから `comment` ジョブを削除します。`drift-check comment` を必須のステータスチェックにしている場合は、先に必須の設定から外します。ブランチの保護と CODEOWNERS は [drift のゲートが保証しないこと](https://github.com/Pound79/specproof/blob/main/docs/security-model.md#drift-のゲートが保証しないこと)、通信の範囲は [通信先](https://github.com/Pound79/specproof/blob/main/docs/security-model.md#通信先) を参照してください。
+
 ## ソースから導入した場合
 
 KMP 対応版が npm で公開される前に試す場合は、`SPECPROOF_ROOT` にビルド済み specproof のソースディレクトリを指定し、生成先の `specproof.config.yaml` があるディレクトリで実行します。公開前に生成した場合は、KMP 対応版の npm 公開後に `specproof.config.yaml` と `.github/workflows/specproof-drift-check.yml` の両方の固定バージョンをその公開版へ更新してください。
