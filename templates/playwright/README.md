@@ -349,8 +349,12 @@ Wait for results with assertions that retry until the condition holds, such as
   finished loading, and read after that. `toHaveCount(n)` alone is a wait only
   when that count cannot hold before the action. When the expected count is 0,
   or the same as before the update, it also passes on the page before loading,
-  so first wait positively for a sign that this load finished (a result count,
-  an empty-list message, and the like). Do not wait for the first row only: a
+  so first wait positively for a sign that this load finished. Use a sign that
+  appears only after the action (a completion notice, the new content of the
+  updated row, a new count when the count changes). A count or an empty-list
+  message already shown before the action is not a sign. When there is no such
+  sign, return the choice to a person as in "When there is nothing to wait for"
+  below. Do not wait for the first row only: a
   list that renders in batches is then checked on part of its rows. Check a
   count with
   `await expect(rows).toHaveCount(n)`, not `expect(await rows.count())`.

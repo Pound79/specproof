@@ -26,6 +26,10 @@ test("Playwright 雛形の README は、待たずに読む件数と一覧の読�
   // 0 件や更新前と同じ件数は読み込む前にも成り立つので、toHaveCount だけでは待てない。
   assert.match(ja, /`toHaveCount\(n\)` だけで待てるのは、その件数が操作の前には成り立たないときだけです/);
   assert.match(ja, /0 件を期待するときや、更新の前と同じ件数を期待するときは/);
+  assert.match(ja, /今回の読み込みが終わったことを示す表示を先に肯定で待ちます。目印は操作の後にだけ出るもの/);
+  // 操作の前から出ている件数や空の案内を待つと、再取得の前に通る。
+  assert.match(ja, /操作の前から出ている件数の表示や空の一覧の案内は、目印になりません/);
+  assert.match(ja, /そのような目印が無ければ、下の「待つ相手になる表示が無いとき」と同じく人に返します/);
 
   const en = flat(section(read("templates/playwright/README.md"), "## Customising Page Objects", "## Traceability"));
   assert.match(en, /`locator\.all\(\)` and `locator\.count\(\)` do not wait/);
@@ -35,6 +39,9 @@ test("Playwright 雛形の README は、待たずに読む件数と一覧の読�
   assert.doesNotMatch(en, /at least the first row/);
   assert.match(en, /`toHaveCount\(n\)` alone is a wait only when that count cannot hold before the action/);
   assert.match(en, /When the expected count is 0, or the same as before the update/);
+  assert.match(en, /first wait positively for a sign that this load finished\. Use a sign that appears only after the action/);
+  assert.match(en, /A count or an empty-list message already shown before the action is not a sign/);
+  assert.match(en, /return the choice to a person as in "When there is nothing to wait for" below/);
 });
 
 test("Playwright 雛形の README は、押しても何も起きないことの確かめ方を書いている", () => {
@@ -96,6 +103,7 @@ test("Playwright 雛形の README は、権限で出し分ける画面の目印�
   assert.match(ja, /画面にそのような目印が無いときは、画面の否定を確かめたことにしません/);
   assert.match(ja, /応答を待って否定を確かめる形で step を書かず、選択肢を挙げて人に返します（specproof-implement の escalation ①・③）/);
   assert.doesNotMatch(ja, /目印を待つより弱いことをレポートに書き/);
+  assert.match(ja, /目印になる表示を feature に足す、`@human` か `@out-of-scope`（理由のコメント付き）にする、のどちらかです/);
   assert.match(read("templates/playwright/README_ja.md"), /どの形でも、固定の時間待ちで置き換えません/);
 
   const en = flat(section(read("templates/playwright/README.md"), "**Pages that show items by permission", "## Traceability"));
@@ -107,6 +115,7 @@ test("Playwright 雛形の README は、権限で出し分ける画面の目印�
   assert.match(en, /Do not write the step as "wait for the response, then check the absence"/);
   assert.match(en, /Return the choice to a person with the options \(escalations 1 and 3 of `specproof-implement`\)/);
   assert.doesNotMatch(en, /weaker than waiting for a sign/);
+  assert.match(en, /add a sign to the feature, or tag the scenario `@human` or `@out-of-scope` \(with a reason comment\)\./);
   assert.match(read("templates/playwright/README.md"), /In every case, do not\s+replace the wait with a fixed sleep/);
 });
 
