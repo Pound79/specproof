@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   期待するボタンは、押さずに押せない形を肯定で確かめる。サーバーが断った後は、応答を step の本体で確かめ、
   画面の否定は拒否の表示か戻り先を肯定で待ってから確かめる。権限で表示を出し分ける画面は、権限の情報が届いた
   後にだけ出る目印を待つ。目印が無いときは選択肢を挙げて人に返す。あわせて、`locator.all()` と
-  `locator.count()` が待たないこと（一覧を読み終えたことを待ってから読む）、`storageState` を使わない認証でも
+  `locator.count()` が待たないこと（一覧を読み終えたことを待ってから読む。0 件や更新の前と同じ件数を期待する
+  ときは `toHaveCount` だけでは待てない）、`storageState` を使わない認証でも
   サーバー側の状態の共有に気をつけることを書いた。traceability の README には、`step-order` の警告を、前の
   操作の結果が前提になるシナリオで分ける型（前の操作は前提の step の本体で行い、再試行には自己点検の 7 を
   当てる）を書いた。
@@ -23,7 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wait for the refusal sign or the page the user is sent back to before an absence), and pages that
   show items by permission while loading (wait for a sign that appears only after the permissions
   arrive). Where no sign exists, it lists options for a person to choose. It also says that
-  `locator.all()` and `locator.count()` do not wait (wait until the whole list has loaded), and that
+  `locator.all()` and `locator.count()` do not wait (wait until the whole list has loaded;
+  `toHaveCount` alone is not a wait when the expected count is 0 or unchanged), and that
   authentication without `storageState` still shares server-side state. The traceability README
   shows how to split a scenario flagged by `step-order` when the precondition only exists as the
   result of the earlier action: perform that action in the Given step body, and apply item 7 of

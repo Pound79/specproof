@@ -346,7 +346,11 @@ Wait for results with assertions that retry until the condition holds, such as
   so an assertion inside `for (const row of await rows.all())` never runs and
   the step passes. First wait positively with
   `await expect(rows).toHaveCount(n)`, or for a sign that the whole list has
-  finished loading, and read after that. Do not wait for the first row only: a
+  finished loading, and read after that. `toHaveCount(n)` alone is a wait only
+  when that count cannot hold before the action. When the expected count is 0,
+  or the same as before the update, it also passes on the page before loading,
+  so first wait positively for a sign that this load finished (a result count,
+  an empty-list message, and the like). Do not wait for the first row only: a
   list that renders in batches is then checked on part of its rows. Check a
   count with
   `await expect(rows).toHaveCount(n)`, not `expect(await rows.count())`.
@@ -408,11 +412,14 @@ permission.
   is allowed to see. An item everyone sees renders without waiting for the
   permissions, so it is not a sign. Neither is the user name, unless it comes
   from the same response as the permissions.
-- When the page has no such sign, wait for the response of the request that
-  returns the permissions, starting the wait before the action that opens the
-  page. The page may still render after the response arrives, so say in the
-  report that this is weaker than waiting for a sign, and return the choice to
-  add a sign to the feature to a person.
+- When the page has no such sign, do not treat the absence on the page as
+  checked. Waiting for the response that returns the permissions is not
+  enough: the page may still render after it arrives, and the absence passes
+  even if the forbidden item renders later. Do not write the step as "wait for
+  the response, then check the absence". Return the choice to a person with
+  the options (escalations 1 and 3 of `specproof-implement`): add a sign to the
+  feature, or tag the scenario `@human` or `@out-of-scope` (with a reason
+  comment).
 
 ---
 
