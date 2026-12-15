@@ -543,6 +543,8 @@ specproof-implement は、自己点検の 8 でこれらを step の本体につ
 
 `specproof init` は `.github/workflows/specproof-drift-check.yml` を生成し、各 PR で `specproof-check --strict` を実行します。設定ファイルが無い場合は失敗します。見本の `features/example.feature` は `traceability.yaml` に登録していないので、`specproof init` の直後はこの検査が `unregistered-feature` で失敗します。最初の PR で、feature をリンクに登録するか見本を削除します。PR で manifest、設定、ワークフロー自体も変更できるため、ブランチ保護で検査を必須にし、CODEOWNERS で `specproof.config.yaml` / `specproof.config.yml`、`traceability.yaml`、`.npmrc`、`.github/workflows/` を保護します。[セキュリティモデル](https://github.com/Pound79/specproof/blob/main/docs/security-model.md#drift-のゲートが保証しないこと)
 
+このワークフローは、同じリポジトリのブランチから出た PR に結果をコメントで投稿し、以後の push ではそのコメントを書き換えます。drift も警告も無く、既存のコメントも無いときは投稿しません。`pull-requests: write` の権限は `comment` ジョブだけに与えます。PR を checkout して npm から取得したエンジンを実行するジョブは、読み取り専用のトークンで動きます。fork からの PR にはコメントせず、注釈と drift-check ジョブの成否で結果を示します。コメントが不要なら、生成したワークフローから `comment` ジョブを削除します。`drift-check comment` を必須のステータスチェックにしている場合は、先に必須の設定から外します。[通信先](https://github.com/Pound79/specproof/blob/main/docs/security-model.md#通信先)
+
 ## BDD の進め方
 
 各スキルは `{{config:layout.e2eReadme}}` を通じてこのテンプレートの規約を参照します。
