@@ -71,7 +71,9 @@ No config file to write, no scaffold to run, no flags to remember.
   |-- 5. Track     spec <-> impl <-> feature drift with SHA-256 hashes
   |
   '-- 6. Guard     scaffold a PR drift-check workflow (.github/workflows/)
-                   so spec/impl/feature drift fails CI before it merges
+                   so spec/impl/feature drift fails CI before it merges;
+                   it comments drift and warnings on same-repository PRs
+                   (pull-requests: write, comment job only)
 ```
 
 Every decision that matters is yours. The AI proposes; you approve.

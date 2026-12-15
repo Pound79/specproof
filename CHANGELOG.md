@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- 導入手順（ルートと CLI の README、Playwright・Flutter・KMP のテンプレートの README）に、生成する
+  drift-check ワークフローの動作を書き加えた。同じリポジトリのブランチから出た PR には、結果をコメントで
+  投稿し、以後の push ではそのコメントを書き換える。drift も警告も無く、既存のコメントも無いときは投稿しない。
+  `pull-requests: write` は `comment` ジョブだけに与え、fork からの PR にはコメントしない。コメントを止めるには
+  `comment` ジョブを削除する（`drift-check comment` を必須のステータスチェックにしている場合は、先に外す）。
+- The install guides (root and CLI READMEs, and the Playwright, Flutter and KMP template READMEs)
+  now state that the generated drift-check workflow posts the result as a comment on pull requests
+  from branches in the same repository and edits it on later pushes. Nothing is posted when there is
+  no drift, no warning and no earlier comment. Only the `comment` job gets `pull-requests: write`,
+  and pull requests from forks get no comment. Delete the `comment` job to stop the comment (first
+  remove `drift-check comment` from the required status checks if it is one).
+
 ## [0.12.0] - 2026-12-15
 
 ### Security
