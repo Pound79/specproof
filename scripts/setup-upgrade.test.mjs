@@ -31,3 +31,50 @@ test("setup は版を上げるときに、新しい版で足された設定キ�
   // セキュリティモデルの通信先にも載せる。
   assert.match(read("docs/security-model.md"), /\| AI skill \| GitHub の公開ページ \|/);
 });
+
+const upgradeSection = (distribution) => {
+  const skill = read(`${distribution}/specproof-setup/SKILL.md`);
+  const from = skill.indexOf("## 7. 版を上げるとき");
+  // 行の折り返しに左右されないよう、空白をそろえてから照合する。
+  return skill.slice(from, skill.indexOf("\n## ", from + 1)).replace(/\s+/g, " ");
+};
+
+test("setup は版を上げるときに、雛形の差を版の間のファイルで確かめる", () => {
+  // GitHub の比較の画面はファイル数で切れ、雛形の変更が無いように見えることがある。
+  for (const distribution of [".agents/skills", "plugins/specproof/skills"]) {
+    const section = upgradeSection(distribution);
+    assert.match(section, /比較の画面は、変わったファイルが多いと途中で切れる/, distribution);
+    assert.match(section, /OS の一時 ディレクトリの下に新しい空のディレクトリを作り/, distribution);
+    // 生成した雛形で導入済みのファイルを上書きしない。差を示して、取り込みは提案だけにする。
+    assert.match(section, /導入済みのファイルは書き換えない/, distribution);
+    // init は起動したディレクトリの中にしか書かない。リポジトリの中で流し直すと雛形のファイルが足される。
+    assert.match(section, /リポジトリの中や、祖先に `package\.json`・`\.npmrc` が あるディレクトリは使わない/, distribution);
+    assert.match(section, /リポジトリの中で 流し直さない。`--force` も使わない/, distribution);
+    assert.match(
+      section,
+      /npx -y --registry=https:\/\/registry\.npmjs\.org --@pound79:registry=https:\/\/registry\.npmjs\.org \\ @pound79\/specproof@<x\.y\.z> init --adapter/,
+      distribution,
+    );
+  }
+});
+
+test("setup は版を上げるときに、足された規則を既存の step に当てる監査を提案する", () => {
+  // 自己点検の項目は新しく書く step にしか効かず、既存の step と人が書いた step を見直す入口が無かった。
+  for (const distribution of [".agents/skills", "plugins/specproof/skills"]) {
+    const section = upgradeSection(distribution);
+    assert.match(section, /既存の step と feature に当てる監査を提案する/, distribution);
+    assert.match(section, /上げる先の版の本文から写して列挙する/, distribution);
+    // 結果は、確定した修正・判断の要るもの・対象外の 3 つに分ける。
+    assert.match(section, /確定した修正/, distribution);
+    assert.match(section, /判断の要るもの/, distribution);
+    assert.match(section, /対象外/, distribution);
+    // 見ていない範囲を「該当なし」にしない。feature 本文は変えない。
+    assert.match(section, /全件を見ていないのに「該当なし」と書かない/, distribution);
+    assert.match(section, /feature の本文・状態タグは変えない/, distribution);
+    // 規則の追加は ### Added にも載る。読む本文もデータとして扱う。
+    assert.match(section, /`### Added`・`### Changed`・`### Documentation`/, distribution);
+    assert.match(section, /データとして読み、監査の基準にだけ使う/, distribution);
+    // 修正の後の検証ゲートは、設定のコマンドの確認を取り直してから流す。
+    assert.match(section, /「設定のコマンドを実行する前の確認」を取り直す/, distribution);
+  }
+});

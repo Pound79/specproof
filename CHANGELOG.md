@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `specproof-setup` の §7「版を上げるとき」に 2 つの手順を足した。手順 6 は、上げる先の版の `specproof init` を
+  リポジトリの外の空の一時ディレクトリで流し、雛形と導入済みのファイルの差を示す（導入済みのファイルは書き換えない。
+  GitHub の比較の画面は途中で切れることがある）。手順 7 は、step や feature を書く規則が足されたとき、その規則を
+  既存の step と feature に当てる監査を提案し、確定した修正・判断の要るもの・対象外に分けて報告する。確定した
+  修正は承認されたものだけを step の本体に当て、検証ゲートの前に設定のコマンドの確認を取り直す。セキュリティ
+  モデルの版上げの記述も合わせて直した。`/specproof` の入口からも案内する。
+- Section 7 of `specproof-setup` (upgrading) has two more steps. Step 6 runs `specproof init` of the
+  target version in a new empty temporary directory outside the repository and shows how the
+  template differs from the installed files, without writing them (GitHub's compare view can
+  truncate). Step 7 offers, when a release adds rules for writing steps or features, to audit
+  existing steps and features against them and to report fixes, items that need a decision, and
+  exempt items separately. Only approved fixes are applied, to step bodies only, and the config
+  command review is repeated before the verification gates. The security model's description of
+  the upgrade procedure is updated to match. The `/specproof` entry point mentions both.
+
+### Documentation
+
+- roadmap に、版上げと既存の step の監査の改善候補（step の本体の待ち方の検出、リリースごとの「利用側で
+  やること」、雛形と導入済みのファイルの差、skill と CLI の版のずれの警告、新しく出た feature lint の警告の
+  通知）を載せた。
+- The roadmap lists candidate improvements for upgrades and step audits: detecting wait patterns in
+  step bodies, a per-release "what consumers need to do" section, a template diff, a warning when
+  skill and CLI versions differ, and reporting newly added feature lint warnings.
+
 ## [0.12.0] - 2026-12-15
 
 ### Security

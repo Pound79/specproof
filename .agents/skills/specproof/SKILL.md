@@ -78,7 +78,7 @@ step の定義など）も実行し、`.npmrc` も読む。どれも PR で書�
    - **既にある** → 検証モード。`{{config:commands.traceabilityCheck}}` で drift を確認し、
      KMP は元の feature を標準 Gherkin として検査する。端末 E2E は設定に対応する Android instrumentation タスクで実行する。
      必要なら §3 / §5 のサイクルへ。specproof の版を上げるときは、`specproof-setup` の §7「版を上げるとき」に従い、
-     新しい版で足された設定のキーを提案する。
+     新しい版で足された設定のキー、雛形の差、足された規則を既存の step に当てる監査を提案する。
    - **無い** → `specproof-setup` ムーブメントを駆動して導入する: `npx -y @pound79/specproof detect --json`
      で adapter を検出（曖昧なら対象が Web・Flutter・KMP の Android のどれかを確認）→
      `npx -y @pound79/specproof init --adapter <adapter> --dir <dir>` で scaffold →
