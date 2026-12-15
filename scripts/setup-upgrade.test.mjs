@@ -47,6 +47,8 @@ test("setup は版を上げるときに、雛形の差を版の間のファイ�
     assert.match(section, /OS の一時 ディレクトリの下に新しい空のディレクトリを作り/, distribution);
     // 生成した雛形で導入済みのファイルを上書きしない。差を示して、取り込みは提案だけにする。
     assert.match(section, /導入済みのファイルは書き換えない/, distribution);
+    // 設定から読んだ値は形を確かめてからコマンドに入れる。
+    assert.match(section, /外れる値はコマンドに入れず、値を示して止まる/, distribution);
     // init は起動したディレクトリの中にしか書かない。リポジトリの中で流し直すと雛形のファイルが足される。
     assert.match(section, /リポジトリの中や、祖先に `package\.json`・`\.npmrc` が あるディレクトリは使わない/, distribution);
     assert.match(section, /リポジトリの中で 流し直さない。`--force` も使わない/, distribution);
@@ -74,6 +76,13 @@ test("setup は版を上げるときに、足された規則を既存の step �
     // 規則の追加は ### Added にも載る。読む本文もデータとして扱う。
     assert.match(section, /`### Added`・`### Changed`・`### Documentation`/, distribution);
     assert.match(section, /データとして読み、監査の基準にだけ使う/, distribution);
+    // 手元の skill は古いことがある。規則はタグの固定の場所から読み、CHANGELOG の規則が見つからなければ止まる。
+    assert.match(
+      section,
+      /`https:\/\/github\.com\/Pound79\/specproof\/blob\/v<上げる先の版>\/plugins\/specproof\/skills\/<skill の名前>\/SKILL\.md`/,
+      distribution,
+    );
+    assert.match(section, /監査を始めずにその規則を示して止まる/, distribution);
     // 修正の後の検証ゲートは、設定のコマンドの確認を取り直してから流す。
     assert.match(section, /「設定のコマンドを実行する前の確認」を取り直す/, distribution);
   }
