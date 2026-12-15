@@ -48,10 +48,15 @@ test("setup は版を上げるときに、雛形の差を版の間のファイ�
     // 生成した雛形で導入済みのファイルを上書きしない。差を示して、取り込みは提案だけにする。
     assert.match(section, /導入済みのファイルは書き換えない/, distribution);
     // 利用側の書き換えと雛形の更新を分けるには、旧版の雛形と比べる。分けられなければ推測しない。
-    assert.match(section, /導入済みの版の `init` も同じ形で別の新しい空のディレクトリで流し/, distribution);
+    assert.match(section, /導入済みの版の `init` も同じ形（版とレジストリの固定、別の新しい空の一時ディレクトリ、 `--force` なし）で流し/, distribution);
     assert.match(section, /推測で分けず、由来の分からない差として示す/, distribution);
     // 設定から読んだ値は形を確かめてからコマンドに入れる。
-    assert.match(section, /外れる値はコマンドに入れず、値を示して止まる/, distribution);
+    assert.match(section, /外れる値はコマンドに入れず、値を 示して止まる/, distribution);
+    assert.match(section, /adapter は `playwright`・`flutter`・`kmp` のどれか/, distribution);
+    assert.match(section, /`-` で始まらず、`\.`・`\.\.` のパスの要素を含まない相対パスに限る/, distribution);
+    // 旧版の init に入れる版も完全な版に限る。範囲・タグ・URL・別名は別のパッケージの取得に変わる。
+    assert.match(section, /`\^\[0-9\]\+\\\.\[0-9\]\+\\\.\[0-9\]\+\$`/, distribution);
+    assert.match(section, /範囲・タグ・URL・`npm:`・`github:` などそれ以外の形ならコマンドに入れない/, distribution);
     // init は起動したディレクトリの中にしか書かない。リポジトリの中で流し直すと雛形のファイルが足される。
     assert.match(section, /リポジトリの中や、祖先に `package\.json`・`\.npmrc` が あるディレクトリは使わない/, distribution);
     assert.match(section, /リポジトリの中で 流し直さない。`--force` も使わない/, distribution);
@@ -86,6 +91,14 @@ test("setup は版を上げるときに、足された規則を既存の step �
       distribution,
     );
     assert.match(section, /監査を始めずにその規則を示して止まる/, distribution);
+    // 正しい版でも見つからない規則（別の adapter、後の版で書き換えたもの）では止めない。
+    assert.match(section, /導入済みの adapter と違う雛形の規則は「対象外（adapter が違う）」として報告する/, distribution);
+    assert.match(section, /後の版の CHANGELOG の記述で照合する/, distribution);
+    assert.match(section, /同じ skill の `prompts\/` の下の `\.md`/, distribution);
+    // 旧版は手順 1 の値。手順 4 で上げた後の固定を読むと新しい版になる。
+    assert.match(section, /手順 4 で固定を上げた後のファイルから 読み直さない/, distribution);
+    // URL に入れる skill の名前は既知の一覧に限る。
+    assert.match(section, /`<skill の名前>` は `specproof`・`specproof-setup`・`specproof-bootstrap`/, distribution);
     // 規則は skill と雛形の外（方法論、traceability の README の step-order の扱いなど）にもある。
     // 読む場所が無いと、正しい版を読んでいても「見つからない」で止まる。
     assert.match(section, /`https:\/\/github\.com\/Pound79\/specproof\/blob\/v<上げる先の版>\/docs\/methodology\.md`/, distribution);
