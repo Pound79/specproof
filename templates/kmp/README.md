@@ -35,7 +35,7 @@ sh gradlew :androidApp:connectedDebugAndroidTest
 
 ## drift の検査と PR のコメント
 
-`specproof init` は `.github/workflows/specproof-drift-check.yml` も置き、PR ごとに `specproof-check --strict` を実行します。このワークフローは、同じリポジトリのブランチから出た PR に結果をコメントで投稿し、以後の push ではそのコメントを書き換えます。結果が clean で既存のコメントが無いときは投稿しません。`pull-requests: write` の権限は `comment` ジョブだけに与えます。PR を checkout して npm から取得したエンジンを実行するジョブは、読み取り専用のトークンで動きます。fork からの PR にはコメントせず、注釈と drift-check ジョブの成否で結果を示します。コメントが不要なら、生成したワークフローから `comment` ジョブを削除します。ブランチの保護と CODEOWNERS は [drift のゲートが保証しないこと](https://github.com/Pound79/specproof/blob/main/docs/security-model.md#drift-のゲートが保証しないこと)、通信の範囲は [通信先](https://github.com/Pound79/specproof/blob/main/docs/security-model.md#通信先) を参照してください。
+`specproof init` は `.github/workflows/specproof-drift-check.yml` も置き、PR ごとに `specproof-check --strict` を実行します。このワークフローは、同じリポジトリのブランチから出た PR に結果をコメントで投稿し、以後の push ではそのコメントを書き換えます。drift も警告も無く、既存のコメントも無いときは投稿しません。`pull-requests: write` の権限は `comment` ジョブだけに与えます。PR を checkout して npm から取得したエンジンを実行するジョブは、読み取り専用のトークンで動きます。fork からの PR にはコメントせず、注釈と drift-check ジョブの成否で結果を示します。コメントが不要なら、生成したワークフローから `comment` ジョブを削除します。`drift-check comment` を必須のステータスチェックにしている場合は、先に必須の設定から外します。ブランチの保護と CODEOWNERS は [drift のゲートが保証しないこと](https://github.com/Pound79/specproof/blob/main/docs/security-model.md#drift-のゲートが保証しないこと)、通信の範囲は [通信先](https://github.com/Pound79/specproof/blob/main/docs/security-model.md#通信先) を参照してください。
 
 ## ソースから導入した場合
 

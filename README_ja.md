@@ -68,7 +68,7 @@ config を書く必要も、scaffold を実行する必要も、フラグを覚�
   |
   '-- 6. Guard     PR drift-check ワークフロー（.github/workflows/）を scaffold し、
                    spec/impl/feature の drift がマージ前に CI で落ちるようにする。
-                   同じリポジトリの PR には結果をコメントで書く
+                   同じリポジトリの PR には drift と警告をコメントで書く
                    （pull-requests: write は comment ジョブだけ）
 ```
 

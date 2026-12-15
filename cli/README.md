@@ -83,7 +83,7 @@ In an existing project, `detect --json` checks Gradle build files at the root, i
 | `--force` | Overwrite existing files instead of skipping them. CI workflow files under `.github/workflows/` are never overwritten this way — merge those by hand. |
 | `--agent <claude\|codex>` | Tailor next-steps output to a specific agent. Omit for both. |
 
-`init` also writes `.github/workflows/specproof-drift-check.yml`. On every pull request it runs `specproof-check --strict`. On pull requests from branches in the same repository it posts the result as a comment and edits that comment on later pushes, using the `pull-requests: write` permission given to its `comment` job only. Pull requests from forks get no comment. Delete the `comment` job if you do not want the comment. See the [network destinations](https://github.com/Pound79/specproof/blob/main/docs/security-model_en.md#network-destinations).
+`init` also writes `.github/workflows/specproof-drift-check.yml`. On every pull request it runs `specproof-check --strict`. On pull requests from branches in the same repository it posts the result as a comment and edits that comment on later pushes (nothing is posted when there is no drift, no warning and no earlier comment), using the `pull-requests: write` permission given to its `comment` job only. Pull requests from forks get no comment. Delete the `comment` job if you do not want the comment; if `drift-check comment` is a required status check, remove it from the required checks first. See the [network destinations](https://github.com/Pound79/specproof/blob/main/docs/security-model_en.md#network-destinations).
 
 ### `detect` options
 

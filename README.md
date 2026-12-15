@@ -72,7 +72,7 @@ No config file to write, no scaffold to run, no flags to remember.
   |
   '-- 6. Guard     scaffold a PR drift-check workflow (.github/workflows/)
                    so spec/impl/feature drift fails CI before it merges;
-                   it comments the result on same-repository PRs
+                   it comments drift and warnings on same-repository PRs
                    (pull-requests: write, comment job only)
 ```
 

@@ -22,7 +22,7 @@ npx @pound79/specproof init --adapter auto
 | `--force` | 既存ファイルを上書きします。`.github/workflows/` の既存 CI ワークフローは `--force` でも上書きしないので、変更は手で統合します。 |
 | `--agent <claude\|codex>` | 完了後の案内を指定したエージェント向けにします。省略時は両方を表示します。 |
 
-`init` は `.github/workflows/specproof-drift-check.yml` も書き込みます。このワークフローは PR ごとに `specproof-check --strict` を実行します。同じリポジトリのブランチから出た PR には結果をコメントで投稿し、以後の push ではそのコメントを書き換えます。そのための `pull-requests: write` の権限は `comment` ジョブだけに与えます。fork からの PR にはコメントしません。コメントが不要なら `comment` ジョブを削除します。[通信先](https://github.com/Pound79/specproof/blob/main/docs/security-model.md#通信先)を参照してください。
+`init` は `.github/workflows/specproof-drift-check.yml` も書き込みます。このワークフローは PR ごとに `specproof-check --strict` を実行します。同じリポジトリのブランチから出た PR には結果をコメントで投稿し、以後の push ではそのコメントを書き換えます。drift も警告も無く、既存のコメントも無いときは投稿しません。そのための `pull-requests: write` の権限は `comment` ジョブだけに与えます。fork からの PR にはコメントしません。コメントが不要なら `comment` ジョブを削除します。`drift-check comment` を必須のステータスチェックにしている場合は、先に必須の設定から外します。[通信先](https://github.com/Pound79/specproof/blob/main/docs/security-model.md#通信先)を参照してください。
 
 ## KMP
 
