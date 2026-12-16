@@ -197,7 +197,11 @@ npx -y @pound79/specproof init --adapter {{adapter}} --dir {{dir}}
    既定ブランチの決め方は `/specproof` の「設定のコマンドを実行する前の確認」の 1 に従う。書き換える前に、
    設定ファイル（`specproof.config.yaml` / `specproof.config.yml`）の全体、`.npmrc`、`package.json`、lockfile、
    `.github/workflows/specproof-drift-check.yml` を `git diff origin/<既定ブランチ>...HEAD` と
-   `git status --porcelain` で確かめ、差分があれば中身を示して止まる。
+   `git status --porcelain` で確かめ、差分があれば中身を示して止まる。差分が無ければ、
+   `git merge-base --all origin/<既定ブランチ> HEAD` が出力した完全な SHA を「基準のコミット」として記録し、手順 6 まで
+   使う（作業の途中で fetch すると `origin/<既定ブランチ>` は進むので、後の手順で読み直さない）。出力がちょうど 1 行で
+   なければ（共通の祖先が無い、複数ある）、出力を示して止まる。作業ブランチに既定ブランチを取り込むと、手順 6 の差分の
+   確認に既定ブランチの変更が出て止まるので、版上げの途中では取り込まない。
 1. 今の版を、固定している場所から読む: 設定の `commands.traceability*`、
    `.github/workflows/specproof-drift-check.yml`（`@pound79/specproof-traceability@<版>`）、
    エンジンを devDependencies に入れて `-y -p` を外した構成なら `package.json` と lockfile。パッケージの名前が
@@ -245,10 +249,10 @@ npx -y @pound79/specproof init --adapter {{adapter}} --dir {{dir}}
    ```
    リポジトリの外で流すので、リポジトリの `.npmrc` は読まれない。`init` が失敗したら止めて報告し、リポジトリの中で
    流し直さない。`--force` も使わない。生成したファイルと導入済みのファイルを比べ、導入済みのファイルは書き換えない。
-   導入済みのファイルは、手順 4 で書き換える前の内容（`git show origin/<既定ブランチ>:<パス>`。作業ツリーからは読まない。
+   導入済みのファイルは、手順 4 で書き換える前の内容（`git show <基準のコミット>:<パス>`。作業ツリーからは読まない。
    作業ブランチの変更が基準に混ざらないようにするため）を使う。
    手順 4 で承認した書き換えは、利用側の書き換えに混ぜず、別に示す。比べるファイルのうち手順 0 で確かめていないもの（雛形の README・生成先の `package.json` など）に
-   `git status --porcelain` や `git diff origin/<既定ブランチ>...HEAD` で差分があれば、比べる前に示して止まる。
+   `git status --porcelain` や `git diff <基準のコミット> HEAD` で差分があれば、比べる前に示して止まる。
    差は、利用側で書き換えたもの（接続先・認証・独自の手順）と、雛形の更新とを分けて示し、取り込むかは提案だけにして
    承認を待つ。分けるために、導入済みの版の `init` も同じ形（版とレジストリの固定、別の新しい空の一時ディレクトリ、
    `--force` なし）で流し、旧版の雛形と導入済み（利用側の書き換え）、旧版と新版の雛形（雛形の更新）、導入済みと新版の

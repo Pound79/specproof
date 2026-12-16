@@ -57,7 +57,20 @@ test("setup は版を上げるときに、雛形の差を版の間のファイ�
     // init が対応するリポジトリの直下（e2eRoot: "."）は通し、.. と絶対パスは通さない。
     assert.match(section, /リポジトリの直下を表す単独の `\.` に限る （`\.\.` と絶対パスは通さない）/, distribution);
     // 比べる基準は手順 4 で書き換える前の内容。今回承認した書き換えを利用側の書き換えに混ぜない。
-    assert.match(section, /手順 4 で書き換える前の内容（`git show origin\/<既定ブランチ>:<パス>`。作業ツリーからは読まない/, distribution);
+    assert.match(section, /手順 4 で書き換える前の内容（`git show <基準のコミット>:<パス>`。作業ツリーからは読まない/, distribution);
+    // origin/<既定ブランチ> は作業中の fetch で進む。手順 0 で記録したコミットに固定する。
+    assert.match(
+      section,
+      /`git merge-base --all origin\/<既定ブランチ> HEAD` が出力した完全な SHA を「基準のコミット」として記録し/,
+      distribution,
+    );
+    assert.match(section, /後の手順で読み直さない/, distribution);
+    assert.match(section, /出力がちょうど 1 行で なければ（共通の祖先が無い、複数ある）、出力を示して止まる/, distribution);
+    assert.match(section, /`git diff <基準のコミット> HEAD`/, distribution);
+    // 手順 6 は origin/<既定ブランチ> をどの形でも読み直さない。
+    const step6 = section.slice(section.indexOf("6. 雛形の差を確かめる"), section.indexOf("7. 手順 2 の範囲"));
+    assert.ok(step6.length > 0, distribution);
+    assert.doesNotMatch(step6, /origin\//, distribution);
     assert.match(section, /手順 4 で承認した書き換えは、利用側の書き換えに混ぜず、別に示す/, distribution);
     // 既存の KMP でも、見本とは別に置かれる drift-check のワークフローは比べる。
     assert.match(section, /Gradle の見本は比べない。設定と `\.github\/workflows\/specproof-drift-check\.yml` は見本とは別の場所に置かれる/, distribution);
