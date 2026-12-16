@@ -78,7 +78,10 @@ test("Playwright 雛形の README は、サーバーが断った後の画面の�
     section(read("templates/playwright/README_ja.md"), "**サーバーが断った後の画面を確かめる", "**読み込み中に、権限で"),
   );
   // 応答は step の本体で、待ち受けは操作の前に始める。画面は拒否の表示を肯定で待つ。
-  assert.match(ja, /`page\.waitForResponse\(\)` の待ち受けを操作の前に始め/);
+  // 待つ応答は引数で断られる要求に絞る。引数なしの形を残さない。
+  assert.match(ja, /断られる要求の URL か条件を渡した `page\.waitForResponse\(\.\.\.\)` の待ち受けを操作の前に始め/);
+  assert.match(ja, /引数で絞らないと、無関係な応答の状態コードを確かめてしまいます/);
+  assert.doesNotMatch(ja, /waitForResponse\(\)/);
   assert.match(ja, /自己点検の 6/);
   assert.match(ja, /401 と 403 の区別は rationale 文書/);
   assert.match(ja, /拒否を示す表示（エラーのメッセージ・通知）か戻り先の画面を肯定で待ってから確かめます/);
@@ -91,7 +94,9 @@ test("Playwright 雛形の README は、サーバーが断った後の画面の�
   const en = flat(
     section(read("templates/playwright/README.md"), "**Checking the page after the server refuses", "**Pages that show items by permission"),
   );
-  assert.match(en, /Start `page\.waitForResponse\(\)` before the action/);
+  assert.match(en, /Start `page\.waitForResponse\(\.\.\.\)` before the action, with the URL or a predicate that matches the refused request/);
+  assert.match(en, /Without that argument the step may check the status of an unrelated response/);
+  assert.doesNotMatch(en, /waitForResponse\(\)/);
   assert.match(en, /item 6 of the self-review/);
   assert.match(en, /401 versus 403 belongs in the rationale document/);
   assert.match(en, /wait positively for the sign of the refusal \(an error message or notification\) or for the page the user is sent back to/);
@@ -152,7 +157,7 @@ test("traceability の README は、step-order を分けるときの型を書い
   // 分けるのは feature の本文の変更なので、エージェントは提案だけにする。
   assert.match(ja, /分けるのは feature の本文の変更なので、エージェントは提案し、人が決める/);
   // 前の操作は前提の step の本体で行う。操作（もし）に入れない。
-  assert.match(ja, /2 つ目のシナリオの前提（前提）の step の本体で、前の操作と、確かめる画面が開いたことの肯定までを行う/);
+  assert.match(ja, /2 つ目のシナリオの `前提` の step の本体で、前の操作と、確かめる画面が開いたことの肯定までを行う/);
   // seed をシナリオごとに分けても、再試行では使い切ったまま。自己点検の 7 を当てる。
   assert.match(ja, /シナリオごとに seed のデータを 1 件ずつ用意する/);
   assert.match(ja, /CI の再試行では、使い切ったデータがそのまま残る/);

@@ -394,8 +394,10 @@ dialog, for example) passes even before the result of the press is rendered.
 **Checking the page after the server refuses (403 and the like).**
 
 - Check in the step body that the refusal path was taken. Start
-  `page.waitForResponse()` before the action and check the status code of that
-  response after it (item 6 of the self-review). Do not put status codes or
+  `page.waitForResponse(...)` before the action, with the URL or a predicate
+  that matches the refused request, and check the status code of that response
+  after it (item 6 of the self-review). Without that argument the step may
+  check the status of an unrelated response. Do not put status codes or
   API names in the step text; 401 versus 403 belongs in the rationale document
   when the page does not show the difference.
 - For an absence on the page (the change is not applied, nothing is added to
