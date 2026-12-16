@@ -14,8 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   GitHub の比較の画面は途中で切れることがある）。導入済みの版の雛形とも比べ、利用側の書き換えと雛形の更新を分ける。
   手順 7 は、step や feature を書く規則が足されたとき、その規則を既存の step と feature に当てる監査を提案し、
   確定した修正・判断の要るもの・対象外に分けて報告する。規則は上げる先の版のタグの skill・方法論・traceability の
-  README から読み、CHANGELOG の規則が見つからなければ止まる。確定した
-  修正は承認されたものだけを step の本体に当て、検証ゲートの前に設定のコマンドの確認を取り直す。セキュリティ
+  README から読み、CHANGELOG の規則が見つからなければ止まる。step が呼ぶ page object・helper と feature も読む
+  （追跡済みのソースだけで、`.env*` やログイン状態の保存ファイルは開かない）。確定した修正は承認されたものだけを
+  step の本体と画面操作の抽象層に当て、検証ゲートの前に設定のコマンドの確認を取り直す。セキュリティ
   モデルの版上げの記述も合わせて直した。`/specproof` の入口からも案内する。
 - Section 7 of `specproof-setup` (upgrading) has two more steps. Step 6 runs `specproof init` of the
   target version in a new empty temporary directory outside the repository and shows how the
@@ -25,8 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   audit existing steps and features against them and to report fixes, items that need a decision,
   and exempt items separately. The rules are read from the skills, methodology and traceability
   README at the target version tag, and the audit stops when a rule the changelog names is not
-  found. Only approved fixes are applied, to step bodies only, and the config
-  command review is repeated before the verification gates. The security model's description of
+  found. The audit also reads the page objects and helpers that steps call, and the feature files
+  (tracked sources only; never `.env*` or saved login state). Only approved fixes are applied, to
+  step bodies and the page-object layer, and the config command review is repeated before the
+  verification gates. The security model's description of
   the upgrade procedure is updated to match. The `/specproof` entry point mentions both.
 
 ### Documentation
