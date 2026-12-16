@@ -9,10 +9,18 @@ import { test } from "vitest";
 const dist = (name: string): string =>
   fileURLToPath(new URL(`../../dist/cli-${name}.js`, import.meta.url));
 
-const run = (name: string, args: string[], env: NodeJS.ProcessEnv = {}) => {
+const run = (
+  name: string,
+  args: string[],
+  env: NodeJS.ProcessEnv = {},
+  files: Record<string, string> = {},
+) => {
   const root = mkdtempSync(path.join(os.tmpdir(), "specproof-usage-"));
   try {
     writeFileSync(path.join(root, "traceability.yaml"), "version: 1\nlinks: []\n");
+    for (const [file, content] of Object.entries(files)) {
+      writeFileSync(path.join(root, file), content);
+    }
     const { SPECPROOF_DEBUG: _ignored, ...inherited } = process.env;
     const result = spawnSync(process.execPath, [dist(name), "--root", root, ...args], {
       cwd: root,
@@ -33,11 +41,12 @@ for (const [name, args, message] of [
   ["list", ["--pages-dir"], "--pages-dir requires a value"],
   ["stats", ["--manifest", "--json"], "--manifest requires a value"],
   ["check", ["--manifest", "a.yaml", "--manifest", "b.yaml"], "--manifest is given more than once"],
-  // 無いディレクトリは、実行環境の絶対パスを出さずに設定の値で知らせる。
+  // 無いディレクトリは、実行環境の絶対パスを出さずに設定の値で知らせる。page object を持たない
+  // 構成ではキーを消せばよいことも同じ行で知らせる。
   [
     "list",
     ["--pages-dir", "src/missing"],
-    'pages directory "src/missing" (layout.pagesDir or --pages-dir) is not a directory in the repository',
+    'pages directory "src/missing" (layout.pagesDir or --pages-dir) is not a directory in the repository. If the suite has no page objects, remove layout.pagesDir (and --pages-dir) to skip candidate discovery',
   ],
 ] as const) {
   test(`${name}: 引数の誤りはスタックを出さず 1 行で知らせる`, () => {
@@ -45,6 +54,28 @@ for (const [name, args, message] of [
     assert.equal(result.status, 2);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, `traceability ${name} failed: ${message}\n`);
+  });
+}
+
+// page object を持たない構成は layout.pagesDir を書かない。そのときは候補の検出を飛ばして
+// 登録済みの一覧だけを出し、失敗にしない（config-schema の「pagesDir は任意」）。
+// 設定ファイルが無い場合と、設定ファイルの layout に pagesDir を書かない場合（null を含む）の両方。
+for (const [label, files] of [
+  ["設定ファイルが無い", {}],
+  [
+    "layout に pagesDir が無い",
+    { "specproof.config.yaml": "layout:\n  manifest: traceability.yaml\n" },
+  ],
+  [
+    "pagesDir が null",
+    { "specproof.config.yaml": "layout:\n  manifest: traceability.yaml\n  pagesDir:\n" },
+  ],
+] as const) {
+  test(`list: pagesDir が未設定なら候補の検出を飛ばして成功する（${label}）`, () => {
+    const result = run("list", [], {}, files);
+    assert.equal(result.status, 0);
+    assert.equal(result.stderr, "");
+    assert.match(result.stdout, /Untracked bootstrap candidates \(0\)/);
   });
 }
 
