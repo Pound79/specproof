@@ -76,7 +76,7 @@ package.json に workspaces を注入しないため、`npm run <script>` を裸
 | `stepsDir` | required | step 定義 dir |
 | `stepFileSuffix` | optional<sup>+</sup> | step ファイル命名規約（`.steps.ts`）。glob 誤爆防止。 |
 | `stepFileExt` | required | step ファイル言語拡張子（`.ts`） |
-| `pagesDir` | required | page object dir |
+| `pagesDir` | optional | page object dir。page object を持つ構成では設定する（skill が page object を探す場所になる）。page object を持たず、step と共通の部品だけで書く構成では書かない。未設定なら `specproof-list` は未追跡ページの候補の検出を飛ばし、登録済みのドメインだけを出す。書いた場合、指す先がディレクトリでないと `specproof-list` はエラー（exit 2）で止まる |
 | `candidateSuffix` | optional | `specproof-list` が未追跡ページを検出するファイル名 suffix。**既定値 `"Page.tsx"`（React/Playwright 前提）**。この既定はフレームワークによっては何にもマッチせず検出が常に 0 件になりうるため（例: Flutter の `.dart` ファイル）、`pagesDir` 配下の実ファイル命名規約に合わせて明示的に設定することを推奨。playwright テンプレートの POM（`LoginPage.ts` 等）も既定値とは拡張子が食い違うため、テンプレートにコメントで明記している。 |
 | `textConstants` | required | UI 文字列定数（mirror） |
 | `i18nSource` | optional<sup>+</sup> | text.ts の上流 i18n source（`ja.yaml`） |

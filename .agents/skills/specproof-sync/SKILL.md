@@ -195,7 +195,8 @@ feature / steps / page objects / manifest を変更しない。
 4. 新しい step 句が必要な場合:
    - 既存の `{{config:layout.stepsDir}}/*{{config:layout.stepFileSuffix}}` に同じ意味の step がないか先に確認する
    - なければ適切な steps ファイルに追加し、必要なら page object
-     (`{{config:layout.pagesDir}}`) にメソッドを追加する
+     (`{{config:layout.pagesDir}}`) にメソッドを追加する（page object を持たない構成（「設定解決の境界」）
+     なら、既存の steps の書き方に倣う）
    - page object には新 step が必要とする最小限のメソッドだけを足す
      (`{{config:fixtures}}` に列挙された POM パターンを踏襲)。`{{config:fixtures}}` に page object の
      fixture が無い構成では、生成ガイドの「step 実装との対応」に従い、既存の steps の書き方に倣う
@@ -327,6 +328,8 @@ path と見出しは manifest 由来なので、path が `^[A-Za-z0-9._/-]+$` �
 キー名と必要な編集を示して停止し、consumer 固有値を推測しない。
 
 `agents` は未設定時のインライン自己レビューという明示済み fallback を使用できる。
+`layout.pagesDir` は任意。未設定で、`{{config:fixtures}}` にも page object の fixture が無ければ、page object を持たない構成
+として扱う。fixture があるのに未設定なら、page object の場所を推測せずユーザーに確かめる。指す先が無いときは止まる。
 `conventions.i18nLintPlugin: none` は専用 plugin がないという明示値であり、検査成功を意味しない。
 `examples` は説明用の例であり、実際の仕様・既存ファイルの存在を保証しない。
 Flutter の `projects` / `env` / `environments` は skill 用の宣言で、Dart runner へ自動注入されない。
