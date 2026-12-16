@@ -17,7 +17,9 @@ const flat = (text) => text.replace(/\s+/g, " ");
 test("Playwright 雛形の README は、待たずに読む件数と一覧の読み方を書いている", () => {
   // all() と count() は描画の前に空を返すので、一覧の各行の確認が 1 回も走らずに通る。
   const ja = flat(section(read("templates/playwright/README_ja.md"), "## ページオブジェクトの変更", "## トレーサビリティ"));
-  assert.match(ja, /`locator\.all\(\)` と `locator\.count\(\)` は待たずに/);
+  assert.match(ja, /`locator\.all\(\)` と `locator\.count\(\)` は待ちません/);
+  // all() は Locator の配列、count() は件数を返す。
+  assert.match(ja, /`all\(\)` はその時点で一致する要素の Locator の配列を、`count\(\)` はその件数を返します/);
   assert.match(ja, /1 回も走らずに通ります/);
   assert.match(ja, /`await expect\(rows\)\.toHaveCount\(n\)`/);
   // 1 行目だけを待つと、分けて描画する一覧の一部だけを確かめて通る。
@@ -35,6 +37,7 @@ test("Playwright 雛形の README は、待たずに読む件数と一覧の読�
 
   const en = flat(section(read("templates/playwright/README.md"), "## Customising Page Objects", "## Traceability"));
   assert.match(en, /`locator\.all\(\)` and `locator\.count\(\)` do not wait/);
+  assert.match(en, /`all\(\)` returns an array of locators for the elements that match at that moment, and `count\(\)` returns how many match/);
   assert.match(en, /never runs/);
   assert.match(en, /`await expect\(rows\)\.toHaveCount\(n\)`/);
   assert.match(en, /Do not wait for the first row only/);

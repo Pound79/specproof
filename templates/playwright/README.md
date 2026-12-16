@@ -341,8 +341,9 @@ Wait for results with assertions that retry until the condition holds, such as
   same locator is visible.
 - Make a positive assertion hold only after the action. Asserting the URL or
   heading that was already there passes even if the action did nothing.
-- `locator.all()` and `locator.count()` do not wait; they return the elements
-  that match at that moment. Before rendering they return an empty array or 0,
+- `locator.all()` and `locator.count()` do not wait: `all()` returns an array
+  of locators for the elements that match at that moment, and `count()`
+  returns how many match. Before rendering they return an empty array or 0,
   so an assertion inside `for (const row of await rows.all())` never runs and
   the step passes. First wait positively with
   `await expect(rows).toHaveCount(n)`, or for a sign that the whole list has
