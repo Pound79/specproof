@@ -199,6 +199,29 @@ and they are listed whenever `strictUnregisteredImpl: true` makes them fail
 under `--strict`. To stop counting them at all, set `layout.implExcludeGlobs`
 (`specproof init` writes the usual globs for the detected framework).
 
+A `step-order` warning usually means one scenario acts and checks twice. Split
+it into one scenario per behavior. Splitting changes the feature text, so an
+agent proposes it and a person decides (escalation 1 of `specproof-implement`).
+When the precondition of the second behavior only exists as the result of the
+earlier action, split it this way:
+
+- Perform the earlier action in the body of the second scenario's Given step,
+  and assert positively that the screen to check has opened. The first
+  scenario's Then checks the result of the earlier action; the second one does
+  not check it again.
+- When the earlier action uses up the precondition data (approving, deleting,
+  accepting a single-use invitation), give each scenario its own seed record so
+  that the two scenarios do not share it. That only keeps the two scenarios
+  apart: a CI retry still finds the record used up. As item 7 of the
+  `specproof-implement` self-review says, create or restore the state for each
+  attempt in the body of the Given step, or, where that is not possible, stop
+  before the action with a reason (the guard for single-use seed data in the
+  Playwright template).
+- When splitting leaves no way to set up the precondition and no seed can be
+  added, keep the warning and return the reason to a person. With
+  `strictFeatureLint` on, `--strict` fails, so decide on the split and the seed
+  first.
+
 Because `unregistered-impl` / `unregistered-spec-heading` don't escalate
 under `--strict` without their opt-in flags, `check --json` annotates every
 entry in `warnings[]` with a `failsUnderStrict: boolean` — the effective

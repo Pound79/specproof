@@ -140,6 +140,16 @@ changes state, treat the following two separately. A scenario may need both.
   [Protecting single-use seed data](#protecting-single-use-seed-data)
   (item 7 of the specproof-implement self-review).
 
+**Authentication without `storageState`.** Some suites authenticate in a way
+the scaffold does not ship, such as putting a test persona's token into a
+cookie or header before opening the page. The points above come from one
+account sharing server-side state, not from how the login is stored, so they
+apply there too. To isolate a scenario that changes state, use a dedicated
+persona instead of a separate project. Restoring the precondition for each
+attempt applies as it is. Treat the token as a secret like the saved login
+state in the table above: keep it out of code, logs and CI artifacts, and note
+that traces record it.
+
 ### 4. (Optional) Create test users
 
 If your auth provider requires pre-created users, adapt and run:
@@ -331,9 +341,96 @@ Wait for results with assertions that retry until the condition holds, such as
   same locator is visible.
 - Make a positive assertion hold only after the action. Asserting the URL or
   heading that was already there passes even if the action did nothing.
+- `locator.all()` and `locator.count()` do not wait: `all()` returns an array
+  of locators for the elements that match at that moment, and `count()`
+  returns how many match. Before rendering they return an empty array or 0,
+  so an assertion inside `for (const row of await rows.all())` never runs and
+  the step passes. First wait positively with
+  `await expect(rows).toHaveCount(n)`, or for a sign that the whole list has
+  finished loading, and read after that. `toHaveCount(n)` alone is a wait only
+  when that count cannot hold before the action and cannot hold for a moment
+  while the list is loading. A list that renders in batches passes through 3
+  rows on its way to 5, so a check that expects 3 passes there. When you cannot
+  rule that out, first wait positively for a sign that the whole list has
+  finished loading. When the expected count is 0,
+  or the same as before the update, it also passes on the page before loading,
+  so first wait positively for a sign that this load finished. Use a sign that
+  appears only after the action (a completion notice, the new content of the
+  updated row, a new count when the count changes). A count or an empty-list
+  message already shown before the action is not a sign. When there is no such
+  sign, return the choice to a person as in "When there is nothing to wait for"
+  below. Do not wait for the first row only: a
+  list that renders in batches is then checked on part of its rows. Check a
+  count with
+  `await expect(rows).toHaveCount(n)`, not `expect(await rows.count())`.
 
 The `specproof-implement` skill checks step bodies for these in its
 self-review.
+
+### When there is nothing to wait for
+
+In the three cases below there is no completion sign to wait for after the
+action, so it is tempting to check with an absence alone. In every case, do not
+replace the wait with a fixed sleep.
+
+**Checking that pressing a control does nothing.** Nothing happening has no
+sign to wait for. An absence checked right after the press (no confirmation
+dialog, for example) passes even before the result of the press is rendered.
+
+- When the feature expects that the control cannot be pressed, do not press
+  it; assert positively that it is rendered as not clickable
+  (`await expect(button).toBeDisabled()`). `toBeDisabled()` looks only at the
+  `disabled` attribute and `aria-disabled`, so it fails for a control made
+  unclickable by styling alone. Use a message that says why only together with
+  a check of the control's state, not as proof on its own.
+- When the feature's When step says to press the control, a body that does not
+  press it departs from the step text. If the step text has to change, propose
+  it to a person (escalation 1 of `specproof-implement`).
+- When the control can be pressed and the expectation is that nothing
+  happens, and the page shows no sign, an absence on the page cannot prove it.
+  Return the choice to a person: add a visible sign to the feature, or tag the
+  scenario `@human` (escalations 1 and 3 of `specproof-implement`).
+
+**Checking the page after the server refuses (403 and the like).**
+
+- Check in the step body that the refusal path was taken. Start
+  `page.waitForResponse(...)` before the action, with the URL or a predicate
+  that matches the refused request, and check the status code of that response
+  after it (item 6 of the self-review). Without that argument the step may
+  check the status of an unrelated response. Do not put status codes or
+  API names in the step text; 401 versus 403 belongs in the rationale document
+  when the page does not show the difference.
+- For an absence on the page (the change is not applied, nothing is added to
+  the list), first wait positively for the sign of the refusal (an error
+  message or notification) or for the page the user is sent back to. When the
+  response arrives, the page may still show the previous state.
+- When the page shows neither a refusal sign nor a page to return to, return
+  the choice to a person with the options (escalations 1 and 3 of
+  `specproof-implement`): add a sign to the feature, tag the scenario `@human`
+  or `@out-of-scope` (with a reason comment), or drop the absence on the page
+  and check only the response. The last one reduces the checks: a refusal the
+  page does not show belongs in bucket C (the rationale document) or in the
+  product's own tests, so it needs a basis in the spec.
+
+**Pages that show items by permission while loading.** Before the current user
+or the permissions arrive, items shown by permission (menu entries, for
+example) are not shown yet. During that time an absence passes whatever the
+permission.
+
+- Before checking an absence, wait positively for something that shows the
+  permission check finished. Use a sign that appears only after the
+  permissions arrive, such as another permission-gated item that this persona
+  is allowed to see. An item everyone sees renders without waiting for the
+  permissions, so it is not a sign. Neither is the user name, unless it comes
+  from the same response as the permissions.
+- When the page has no such sign, do not treat the absence on the page as
+  checked. Waiting for the response that returns the permissions is not
+  enough: the page may still render after it arrives, and the absence passes
+  even if the forbidden item renders later. Do not write the step as "wait for
+  the response, then check the absence". Return the choice to a person with
+  the options (escalations 1 and 3 of `specproof-implement`): add a sign to the
+  feature, or tag the scenario `@human` or `@out-of-scope` (with a reason
+  comment).
 
 ---
 

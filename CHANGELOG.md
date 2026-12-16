@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `layout.pagesDir` を任意のキーとして文書化した（設定の資料と Playwright の雛形は required としていた）。
+  page object を持つ構成では設定し、持たずに step と共通の部品だけで書く構成では書かない。未設定なら
+  `specproof-list` は未追跡ページの候補の検出を飛ばす（以前からの動作）。指す先がディレクトリでないときの
+  エラーの末尾に、page object が無ければ `layout.pagesDir`（と `--pages-dir`）を消せばよいことを添えた。
+  終了コードは 2 のまま。skill は、`pagesDir` が未設定で `fixtures` にも page object の fixture が無いときに、
+  page object を持たない構成として扱う。bootstrap は step が import しているリポジトリ内のソースファイルを
+  読み、sync は既存の steps の書き方に倣い、setup はキーと、雛形が置いた page object の `fixtures` を消すよう提案する。fixture があるのに未設定なら、
+  page object の場所をユーザーに確かめる。
+- `layout.pagesDir` is now documented as optional (the config reference and the Playwright
+  template marked it required). Set it when the suite has page objects, and leave it out when
+  steps use shared helpers instead. When it is unset, `specproof-list` skips untracked-page
+  discovery, as it already did. The error for a `pagesDir` that is not a directory now ends with a
+  hint to remove `layout.pagesDir` (and `--pages-dir`) when there are no page objects; the exit code
+  is still 2. The skills treat a suite as having no page objects when `pagesDir` is unset and
+  `fixtures` lists no page-object fixture: bootstrap reads the in-repo source files the steps
+  import, sync follows the existing steps, and setup suggests removing the key together with the template's page-object `fixtures`. When a fixture
+  exists but `pagesDir` is unset, they ask the user where the page objects are.
 - `specproof-setup` の §7「版を上げるとき」に 2 つの手順を足した。手順 6 は、上げる先の版の `specproof init` を
   リポジトリの外の空の一時ディレクトリで流し、雛形と導入済みのファイルの差を示す（導入済みのファイルは書き換えない。
   GitHub の比較の画面は途中で切れることがある）。導入済みの版の雛形とも比べ、利用側の書き換えと雛形の更新を分ける。
@@ -34,6 +51,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation
 
+- Playwright の雛形の README に、待つ相手になる表示が無いときの 3 つの形を書いた。feature が押せないことを
+  期待するボタンは、押さずに押せない形を肯定で確かめる。サーバーが断った後は、応答を step の本体で確かめ、
+  画面の否定は拒否の表示か戻り先を肯定で待ってから確かめる。権限で表示を出し分ける画面は、権限の情報が届いた
+  後にだけ出る目印を待つ。目印が無いときは選択肢を挙げて人に返す。あわせて、`locator.all()` と
+  `locator.count()` が待たないこと（一覧を読み終えたことを待ってから読む。0 件や更新の前と同じ件数を期待する
+  ときは `toHaveCount` だけでは待てない）、`storageState` を使わない認証でも
+  サーバー側の状態の共有に気をつけることを書いた。traceability の README には、`step-order` の警告を、前の
+  操作の結果が前提になるシナリオで分ける型（前の操作は前提の step の本体で行い、再試行には自己点検の 7 を
+  当てる）を書いた。
+- The Playwright template README now covers three cases with nothing to wait for after the action:
+  a control the feature expects to be unpressable (assert, without pressing it, that it is rendered
+  as not clickable), the page after the server refuses (check the response in the step body, then
+  wait for the refusal sign or the page the user is sent back to before an absence), and pages that
+  show items by permission while loading (wait for a sign that appears only after the permissions
+  arrive). Where no sign exists, it lists options for a person to choose. It also says that
+  `locator.all()` and `locator.count()` do not wait (wait until the whole list has loaded;
+  `toHaveCount` alone is not a wait when the expected count is 0 or unchanged), and that
+  authentication without `storageState` still shares server-side state. The traceability README
+  shows how to split a scenario flagged by `step-order` when the precondition only exists as the
+  result of the earlier action: perform that action in the Given step body, and apply item 7 of
+  the self-review for retries.
 - roadmap に、版上げと既存の step の監査の改善候補（step の本体の待ち方の検出、リリースごとの「利用側で
   やること」、雛形と導入済みのファイルの差、skill と CLI の版のずれの警告、新しく出た feature lint の警告の
   通知）を載せた。

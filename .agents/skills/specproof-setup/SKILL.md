@@ -130,7 +130,10 @@ npx -y @pound79/specproof init --adapter {{adapter}} --dir {{dir}}
 - **`language`** — リポの主言語を推定（README が日本語、i18n ファイルに `ja` がある → `ja`）。
   不明なら `en` のまま。
 - **`layout.*`** — 実際のディレクトリ構成に合わせる:
-  - `pagesDir`: 既存の Page Object / Widget のディレクトリがあればそのパス
+  - `pagesDir`: 既存の Page Object / Widget のディレクトリがあればそのパス。page object を持たず、step と
+    共通の部品だけで書く構成ならキーを消す（任意のキー。存在しないパスを残すと `specproof-list` が失敗する）。
+    消すときは、雛形が置いた page object の `fixtures`（`loginPage`・`examplePage` など、存在しないファイルを指すもの）
+    も消すことを同じ提案に含める（page object でない fixture は残し、ほかに無ければ `fixtures: {}` にする）。残すと、bootstrap と sync が page object の場所を毎回ユーザーに確かめる
   - `implGlobs`: 実装ファイルの glob パターン
   - `textConstants`: i18n / 定数ファイルのパス
 - **`projects`** — `.env.example` に admin 系の変数があれば `authed-admin` プロジェクトを有効化。
@@ -150,7 +153,8 @@ npx -y @pound79/specproof init --adapter {{adapter}} --dir {{dir}}
     （`environments` は必須フィールドなので最低 1 エントリは必要）
 
 **調整しないもの**:
-- `tags`, `commands`, `fixtures` — 生成したサンプルを使う場合はテンプレートの値を使う。
+- `tags`, `commands`, `fixtures` — 生成したサンプルを使う場合はテンプレートの値を使う（`pagesDir` を消すときの
+  `fixtures` は上の `layout.*` に従う）。
 - Gherkin 生成スタイル — `idiomGuide` で制御（テンプレート既定は E2E パッケージの README）。
 
 ## 5. 次の手順の案内（実行はしない）
@@ -324,6 +328,8 @@ npx -y @pound79/specproof init --adapter {{adapter}} --dir {{dir}}
 キー名と必要な編集を示して停止し、consumer 固有値を推測しない。
 
 `agents` は未設定時のインライン自己レビューという明示済み fallback を使用できる。
+`layout.pagesDir` は任意。未設定で、`{{config:fixtures}}` にも page object の fixture が無ければ、page object を持たない構成
+として扱う。fixture があるのに未設定なら、page object の場所を推測せずユーザーに確かめる。指す先が無いときは止まる。
 `conventions.i18nLintPlugin: none` は専用 plugin がないという明示値であり、検査成功を意味しない。
 `examples` は説明用の例であり、実際の仕様・既存ファイルの存在を保証しない。
 Flutter の `projects` / `env` / `environments` は skill 用の宣言で、Dart runner へ自動注入されない。

@@ -38,7 +38,8 @@ Paths are relative to the repository root. The manifest, page and feature direct
 
 | Key | Required | Purpose |
 |---|---|---|
-| `e2eRoot`, `stepsDir`, `pagesDir` | Yes | E2E package, step definitions, and page objects |
+| `e2eRoot`, `stepsDir` | Yes | E2E package and step definitions |
+| `pagesDir` | No | Page object directory. Set it when the suite has page objects; the skills look for them there. Leave it out when the suite has no page objects and steps use shared helpers instead. When unset, `specproof-list` skips untracked-page discovery and lists only the registered domains. When set, a target that is not a directory makes `specproof-list` fail with exit 2. |
 | `featuresDir` | Yes | Location of source features. When a config exists, an unset directory produces `features-dir-unset`; a missing or non-directory target produces `features-dir-missing`. Both fail under strict. |
 | `stepFileExt`, `stepFileSuffix` | Ext required | Language extension such as `.ts`, and optional more specific step suffix such as `.steps.ts`. |
 | `candidateSuffix` | No | File suffix for discovery in `specproof-list`, default `Page.tsx`. Set this to the actual convention, e.g. `Page.ts` or a Dart suffix, or no candidates may be found. |

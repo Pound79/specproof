@@ -60,7 +60,10 @@ layout:
   stepsDir: "packages/e2e/steps" # [required] step definitions directory
   stepFileSuffix: ".steps.ts" # [optional] naming convention for step files
   stepFileExt: ".ts" # [required] step file language extension
-  pagesDir: "packages/e2e/src/pages" # [required] Page Object Model directory
+  # [optional] Page Object Model directory. Remove this key if the suite has no
+  # page objects (steps use shared helpers); specproof-list then skips candidate
+  # discovery. A path that does not exist makes specproof-list fail.
+  pagesDir: "packages/e2e/src/pages"
   # [optional] specproof-list candidate-detection suffix. The engine
   # default ("Page.tsx", a React-app convention) does NOT match this scaffold's
   # own Page Objects (LoginPage.ts, ExamplePage.ts — plain .ts), so set it
