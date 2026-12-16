@@ -56,6 +56,18 @@ run 結果・正式 GREEN・時系列・進捗 UI は別ツールの責務とい
 | 任意の名前の KMP モジュールを検出する | 自動検出は既知の Gradle 配置を調べる。それ以外のモジュール配置では `--adapter kmp` を明示できる。 | Gradle を実行せず、`settings.gradle.kts` が参照する独自名のモジュールで KMP プラグインを検出する。Android 専用の fixture は KMP 候補を返さず、Web と KMP が同じ高確度で共存する fixture では選択を求める。 |
 | KMP 雛形の端末テストを CI で継続する | 梱包テストは静的な参照と件数を検査する。端末での振る舞いは生成先の手順で確認できる。 | 雛形を変更した PR で梱包済み CLI からサンプルを生成し、Android エミュレーターのレポートに対象シナリオが1件成功したことを確認する。対象が0件の場合も失敗にする。 |
 
+### 版上げと既存の step の監査の改善候補
+
+導入済みのリポジトリで版を上げたときに、手作業が多かった所から挙げた候補。採否は未定。
+
+| 提案 | 現在の動作と回避方法 | 完了条件 |
+|---|---|---|
+| step の本体の待ち方を形で検出する | `specproof-implement` の自己点検の 8 は、新しく書く step にだけ当たる。既存の step は、setup §7 の手順 7 の監査（検索と通読）で見る。エンジンは feature だけを読み、step の本体は読まない。 | Playwright の step（TypeScript）から、固定の時間待ち、`expect(await …)` で比べる 1 回だけの読み取り、件数を待たずに回す `.all()`、1 回だけ読んだ値を `.not.toContain` で比べる形、同じ step の中で操作の直後に肯定の確認を挟まない否定を、「要確認」の候補として出す。合否は付けず、既定では `--strict` で失敗させない。形ごとに、候補になる例とならない例（`expect(locator)` の確認、先に件数を待つ `.all()`）の fixture で照合する。step の本体を読む層を、framework 非依存のエンジンに置くか別の lint にするかを先に決める。 |
+| 利用側でやることをリリースごとに書く | CHANGELOG は日英併記で、利用側に関係する変更は `### Changed` などの中に混ざる。setup §7 の手順 2・7 で読み取る。 | 各版の CHANGELOG に「利用側でやること」の節（雛形に足した節、取り込むとよい設定、壊れうる変更の確かめ方）を置く形を決める。RELEASING と `scripts/release.sh` の確認に入れ、setup §7 がその節を読む。 |
+| 雛形と導入済みのファイルの差を出す | setup §7 の手順 6 で、上げる先の版の `specproof init` を作業用のディレクトリに流して比べる。GitHub の比較の画面は、変わったファイルが多いと途中で切れる。 | 書き込みを行わず、版を指定して、雛形と導入済みのファイル（README・`package.json`・ワークフロー・設定）の差を出す。上の「既存プロジェクトへの導入差分を事前に表示する」と出力の形をそろえるかを合わせて決める。 |
+| skill と CLI の版のずれを知らせる | setup §7 の手順 5 で、skill を CLI と同じ版に上げるよう案内する。skill は実行時に自分の版を確実に読めない（`setup-agent` で配った写しには plugin の manifest が無い）。 | skill が自分の版を読める形（`scripts/release.sh` が skill に版を書き込み、`scripts/check-versions.mjs` が揃いを確かめる、など）を決める。利用側が固定した `@pound79/specproof-traceability` の版と食い違うとき、skill の最初で警告する。 |
+| 新しく出た feature lint の警告を知らせる | `strictFeatureLint` が無効なら、`step-order` などは警告で、増えても CI は失敗せず、気づきにくい。 | PR の base と比べて増えた feature lint の警告だけを、`--strict` に関係なく CI の注記か PR のコメントに出す。base の feature を読む方法と、fork からの PR での扱いを決める。 |
+
 ## 履歴
 
 設計判断は [ADR 索引](adr/README_ja.md)、過去の計画と検証記録は [履歴索引](history/README_ja.md) で参照できる。

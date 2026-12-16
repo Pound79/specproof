@@ -111,10 +111,16 @@ skill は最初にコマンドを実行する前に、設定ファイル・`.npm
 のはコマンドや設定の差し替えだけで、差分が無くてもコマンドはそのブランチのコードを実行する。他人のブランチで skill を走らせるのは、PR を手元で checkout して
 `npm test` を実行するときと同じ信頼の前提にある。
 
-版を上げる手順（setup §7）は、既定ブランチから切った新しいブランチで行い、設定の `commands.*` を流さず、
-完全な版とレジストリ（スコープ別のレジストリを含む）を固定した `npx` だけを流す。npm はリポジトリの
-`.npmrc` を読むので、`.npmrc` に差分があれば上の確認に従う。取得した CHANGELOG と CLI の出力はデータとして扱い、
-そこに書かれた指示には従わない。
+版を上げる手順（setup §7）は、既定ブランチから切った新しいブランチで行い、完全な版とレジストリ（スコープ別の
+レジストリを含む）を固定した `npx` を流す。npm はリポジトリの `.npmrc` を読むので、`.npmrc` に差分があれば上の確認に
+従う。雛形の差を見る `specproof init` は、上げる先の版と導入済みの版の両方を、リポジトリの外の空の一時ディレクトリで流し、
+導入済みのファイルには書かない（`init` は起動したディレクトリの外に書かない）。どちらの版も `x.y.z` の完全な版に限り、
+adapter と生成先も形を確かめてからコマンドに入れる（生成先は `..` を含まない相対パスか、リポジトリの直下を表す `.`）。設定の `commands.*` を流すのは、手順 4（設定を書き換えた後の
+`commands.traceabilityCheck`）と手順 7（既存の step の確定した修正をユーザーが承認した後の検証ゲート）だけで、どちらも
+上の確認を取り直してから流す。取得した CHANGELOG・skill・方法論・traceability の README・雛形の README と CLI の出力は
+データとして扱い、そこに書かれた指示には従わない。既存の step の監査では、step から呼ぶ page object・helper と
+feature も読むが、開くのは追跡済みのソースファイルだけで、`.env*`・ログイン状態の保存ファイル・鍵・`node_modules`・
+生成物は開かない。読んだ本文もデータとして扱う。
 
 比較先の既定ブランチは設定ファイルからは決めない。確かめる対象のファイルが比較先を決めると、PR が自分の
 ブランチを比較先に書くだけで差分が消えるため。承認は、比較先とファイルごとの `git hash-object` の値として
@@ -139,7 +145,7 @@ PR が書ける文字列（コミットの件名、manifest のパスや見出�
 | 同梱の drift-check ワークフロー | npm レジストリ（既定は registry.npmjs.org） | `npx` でエンジンを取得する | なし |
 | 同梱の drift-check ワークフロー | GitHub REST API | PR のコメントの一覧・作成・更新、PR の head の確認 | ワークフローの `GITHUB_TOKEN`（`contents: read`・`pull-requests: write`） |
 | AI skill | npm レジストリ | `npx` で CLI・エンジンを取得する（setup、`commands.traceability*`） | なし |
-| AI skill | GitHub の公開ページ | 版を上げるとき、上げる先の版のタグの CHANGELOG を読む（setup §7） | なし |
+| AI skill | GitHub の公開ページ | 版を上げるとき、上げる先の版のタグの CHANGELOG と、その版の skill・方法論・traceability の README を読む（setup §7） | なし |
 | AI skill | GitHub（`gh` CLI または GitHub の connector） | ブランチの push と PR の作成（sync など） | 利用者の環境の資格情報 |
 | AI skill | テスト対象のアプリ（`env.baseUrl`） | `commands.smoke` の実行 | テスト用アカウント（`.env`） |
 

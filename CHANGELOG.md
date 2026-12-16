@@ -26,6 +26,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `fixtures` lists no page-object fixture: bootstrap reads the in-repo source files the steps
   import, sync follows the existing steps, and setup suggests removing the key together with the template's page-object `fixtures`. When a fixture
   exists but `pagesDir` is unset, they ask the user where the page objects are.
+- `specproof-setup` の §7「版を上げるとき」に 2 つの手順を足した。手順 6 は、上げる先の版の `specproof init` を
+  リポジトリの外の空の一時ディレクトリで流し、雛形と導入済みのファイルの差を示す（導入済みのファイルは書き換えない。
+  GitHub の比較の画面は途中で切れることがある）。導入済みの版の雛形とも比べ、利用側の書き換えと雛形の更新を分ける。
+  手順 7 は、step や feature を書く規則が足されたとき、その規則を既存の step と feature に当てる監査を提案し、
+  確定した修正・判断の要るもの・対象外に分けて報告する。規則は上げる先の版のタグの skill・方法論・traceability の
+  README から読み、CHANGELOG の規則が見つからなければ止まる。step が呼ぶ page object・helper と feature も読む
+  （追跡済みのソースだけで、`.env*` やログイン状態の保存ファイルは開かない）。確定した修正は承認されたものだけを
+  step の本体と画面操作の抽象層に当て、検証ゲートの前に設定のコマンドの確認を取り直す。セキュリティ
+  モデルの版上げの記述も合わせて直した。`/specproof` の入口からも案内する。
+- Section 7 of `specproof-setup` (upgrading) has two more steps. Step 6 runs `specproof init` of the
+  target version in a new empty temporary directory outside the repository and shows how the
+  template differs from the installed files, without writing them (GitHub's compare view can
+  truncate). It also compares with the template of the installed version, to separate local edits
+  from template updates. Step 7 offers, when a release adds rules for writing steps or features, to
+  audit existing steps and features against them and to report fixes, items that need a decision,
+  and exempt items separately. The rules are read from the skills, methodology and traceability
+  README at the target version tag, and the audit stops when a rule the changelog names is not
+  found. The audit also reads the page objects and helpers that steps call, and the feature files
+  (tracked sources only; never `.env*` or saved login state). Only approved fixes are applied, to
+  step bodies and the page-object layer, and the config command review is repeated before the
+  verification gates. The security model's description of
+  the upgrade procedure is updated to match. The `/specproof` entry point mentions both.
 
 ### Documentation
 
@@ -50,6 +72,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows how to split a scenario flagged by `step-order` when the precondition only exists as the
   result of the earlier action: perform that action in the Given step body, and apply item 7 of
   the self-review for retries.
+- roadmap に、版上げと既存の step の監査の改善候補（step の本体の待ち方の検出、リリースごとの「利用側で
+  やること」、雛形と導入済みのファイルの差、skill と CLI の版のずれの警告、新しく出た feature lint の警告の
+  通知）を載せた。
+- The roadmap lists candidate improvements for upgrades and step audits: detecting wait patterns in
+  step bodies, a per-release "what consumers need to do" section, a template diff, a warning when
+  skill and CLI versions differ, and reporting newly added feature lint warnings.
 
 ## [0.12.1] - 2026-12-15
 
