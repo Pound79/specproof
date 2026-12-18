@@ -52,6 +52,8 @@ const env = {
   ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))),
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_NOSYSTEM: "1",
+  // TMPDIR が git のリポジトリの中にあっても、一時ディレクトリの外のリポジトリを見つけない。
+  GIT_CEILING_DIRECTORIES: realpathSync(tmpdir()),
 };
 
 const run = (command, { sample, target }) => {
@@ -121,7 +123,7 @@ const sampleDir = () => {
 const git = (cwd, ...args) => {
   const r = spawnSync(
     "git",
-    ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args],
+    ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args],
     { cwd, encoding: "utf8", env },
   );
   assert.equal(r.status, 0, r.stderr);
