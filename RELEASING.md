@@ -146,11 +146,14 @@ manual `gh release create` needed.
   `E401` — an authentication failure, not a missing package. Check this setting
   for that package, then re-run the failed job (`gh run rerun <run-id>
   --failed`); already-published versions are skipped.
-- From Claude Code you can drive this with the `release` skill
-  (`.claude/skills/release/`), which authors the CHANGELOG from the git log and
-  then runs `scripts/release.sh`.
-- In a restricted shell where SSH push is blocked, push over HTTPS without
-  persisting a token:
+- From Claude Code you can prepare this with the `release` skill
+  (`.claude/skills/release/`), which authors the CHANGELOG from the git log,
+  runs `scripts/release.sh --dry-run` and stops there. A person runs the real
+  release (commit, tag, push and publication) in a terminal and answers the
+  script's confirmation prompt: the script creates the commit it pushes while
+  it runs, so an agent cannot show what will be sent and get approval first.
+- In a restricted shell where SSH push is blocked, a person can push over HTTPS
+  without persisting a token:
   ```bash
   git -c credential.helper='!gh auth git-credential' \
     push --atomic https://github.com/Pound79/specproof.git HEAD:main v0.1.5
