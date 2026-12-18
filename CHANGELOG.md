@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `specproof-setup` の §7「版を上げるとき」の手順 5 で、Codex の skill の上げ方の案内を改めた。`setup-agent codex` は
+  導入先に無いファイルを追加できるが、既にあるファイルはスキップし、`Skipped` は上げる先の版と同じ内容であることを
+  意味しない。そこで、上げる先の版を示し、手順 6 と同じ形（リポジトリの外の空の一時ディレクトリ、版とレジストリの
+  固定）で `setup-agent codex` を流して `.agents/skills/` の見本を作り、導入先の同じパスのファイルと比べるよう案内する。
+  導入先は絶対パスで指し（一時ディレクトリからの相対パスだと見本どうしを比べる）、`.agents` 自体を含めてシンボリック
+  リンクが無いことを先に確かめる。すべて同一なら作業は要らない。違うファイルは由来の分からない差として示し、利用者の
+  編集をユーザーに確かめてから、編集を保持したまま必要な差分だけを提案する。足りないファイルは承認の後に見本から写す。
+  `--force` での一括上書き、導入先にだけあるファイルの削除はしない。片付けるのは記録した見本のパスだけで、見本を
+  取得できないときや比べるコマンドが失敗したときは「比較未完了」と報告する。
+  手順 5 は案内だけで、エージェントは見本を作るコマンドを流さない。セキュリティモデルの版上げの記述も合わせて直した。
+  CLI の挙動は変えていない。
+- Step 5 of §7 "upgrading" in `specproof-setup` now explains how to upgrade the Codex skills.
+  `setup-agent codex` adds files the repository lacks but skips existing ones, and `Skipped` does
+  not mean the file matches the target version. The step names the target version, builds a
+  reference copy of `.agents/skills/` by running `setup-agent codex` in a new empty temporary
+  directory outside the repository with the version and registry pinned (as in step 6), and
+  compares it with the installed files at the same paths. The installed side is given as an
+  absolute path (a path relative to the temporary directory would compare the reference with
+  itself), and symlinks, including `.agents` itself, are checked first. When all match, nothing is
+  needed. Differences are shown as of unknown origin, the user confirms which are their own edits,
+  and only the needed changes are proposed while keeping those edits. Missing files are copied from
+  the reference after approval. It does not overwrite with `--force` or delete files that only the
+  repository has, cleans up only the recorded reference path, and reports the comparison as
+  incomplete when the reference cannot be fetched or the comparison commands fail. Step 5 only gives guidance; the agent does not run the command
+  that builds the reference. The upgrade section of the security model is updated to match. The
+  CLI behaviour is unchanged.
 - `layout.pagesDir` を任意のキーとして文書化した（設定の資料と Playwright の雛形は required としていた）。
   page object を持つ構成では設定し、持たずに step と共通の部品だけで書く構成では書かない。未設定なら
   `specproof-list` は未追跡ページの候補の検出を飛ばす（以前からの動作）。指す先がディレクトリでないときの
