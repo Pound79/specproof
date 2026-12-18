@@ -98,8 +98,11 @@ scripts/release.sh <version> --dry-run   # 例: scripts/release.sh 0.1.5 --dry-r
 ```
 次を示して止まる:
 - バージョン、`--dry-run` の出力、CHANGELOG の `[Unreleased]` の差分
-- 送り先（`git remote get-url --push --all origin` の URL）、送るもの（`main` とタグ
-  `v<version>`）、タグの push で npm 公開が始まること
+- 送り先（URL のホストとリポジトリのパスだけ）。認証情報（`user:token@` など）が出力に
+  載らないよう、生の `git remote get-url` は実行せず、出力の段階で伏せる:
+  `git remote get-url --push --all origin | sed -E 's#^(https?://)[^@/]*@#\1<redacted>@#'`。
+  `<redacted>` が出たら push 先として示さず、remote に認証情報が入っていると人間に伝える。
+  送るもの（`main` とタグ `v<version>`）、タグの push で npm 公開が始まること
 - 人間が端末で実行するコマンド: `scripts/release.sh <version>`（または
   `npm run release -- <version>`）。スクリプトの確認プロンプトに人間が答える
 
