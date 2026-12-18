@@ -148,7 +148,7 @@ manual `gh release create` needed.
   --failed`); already-published versions are skipped.
 - From Claude Code you can prepare this with the `release` skill
   (`.claude/skills/release/`), which authors the CHANGELOG from the git log,
-  runs `scripts/release.sh --dry-run` and stops there. A person runs the real
+  runs `scripts/release.sh <version> --dry-run` and stops there. A person runs the real
   release (commit, tag, push and publication) in a terminal and answers the
   script's confirmation prompt: the script creates the commit it pushes while
   it runs, so an agent cannot show what will be sent and get approval first.
