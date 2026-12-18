@@ -126,11 +126,19 @@ test("setup は版を上げるときに、Codex の skill を上げる先の版�
     // （一時ディレクトリからの相対パスだと見本どうしを比べ、すべて同一に見える）。
     assert.match(step5, /見本の `\.agents\/skills\/` の各ファイルを、導入先の同じパスのファイルと比べる/, distribution);
     assert.match(step5, /導入先はリポジトリの直下の ?絶対パス（`<導入先>`）で書き、一時ディレクトリからの相対パスで指さない/, distribution);
-    assert.match(step5, /`git status --porcelain -- <導入先>\/\.agents` に差分があれば、比べる前に示して止まる/, distribution);
-    // .agents 自体のリンクも見つける。リンクを辿って外の中身を出さない。
-    assert.match(step5, /`find <導入先>\/\.agents -type l` で `\.agents` 自体とその中にシンボリックリンクが無いことを確かめ、あれば示して ?止まる/, distribution);
-    // 比べるコマンドが失敗したら、比較できていない。新規の導入は比べずに追加の候補にする。
-    assert.match(step5, /`<導入先>\/\.agents` が無ければ新規の導入で、比べずに ?すべてを導入先に無いファイルとして扱う/, distribution);
+    // 作業ディレクトリは一時ディレクトリなので、git は -C で導入先を指す。git が失敗したら比較できていない。
+    assert.match(step5, /git は `-C` で導入先を指す/, distribution);
+    assert.match(step5, /`git -C '<導入先>' status --porcelain -- \.agents` に出力があれば、比べる前に示して止まる。 ?このコマンドが ?失敗したら「比較未完了」とする/, distribution);
+    assert.doesNotMatch(step5, /`git status [^`]*<導入先>/, distribution);
+    // .agents 自体のリンクも見つける。リンク先の無いリンクを「無い」と見なさない。
+    assert.match(step5, /`find '<導入先>\/\.agents' -type l` で `\.agents` 自体とその中にシンボリックリンクが無いことを確かめ、あれば示して ?止まる/, distribution);
+    assert.match(step5, /リンク先の無いリンクを「無い」と見なさないため/, distribution);
+    // .agents も skills も無ければ新規の導入。別の用途の .agents だけがあるときも同じ。ファイルとの衝突は比較できていない。
+    assert.match(step5, /が偽なら新規の導入で、比べずにすべてを導入先に無い ?ファイルとして扱う/, distribution);
+    assert.match(step5, /が偽なら（別の用途の `\.agents` だけがある）、これも新規の導入として扱う/, distribution);
+    assert.match(step5, /`test -d '<導入先>\/\.agents'` が偽（通常のファイルなど）なら「比較未完了」とする/, distribution);
+    assert.match(step5, /`test -d '<導入先>\/\.agents\/skills'` が偽（通常のファイルなど）なら「比較未完了」とする/, distribution);
+    assert.match(step5, /`diff` の終了コード 1 は差があるという意味で、エラーではない/, distribution);
     assert.match(step5, /`find`・`diff` がエラーで終わったら（`diff` の終了コード 2 ?など）、「比較未完了」とする/, distribution);
     // 結果で分けて提案する。
     assert.match(step5, /すべて同一なら作業は要らない/, distribution);

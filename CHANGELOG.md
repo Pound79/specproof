@@ -14,7 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   意味しない。そこで、上げる先の版を示し、手順 6 と同じ形（リポジトリの外の空の一時ディレクトリ、版とレジストリの
   固定）で `setup-agent codex` を流して `.agents/skills/` の見本を作り、導入先の同じパスのファイルと比べるよう案内する。
   導入先は絶対パスで指し（一時ディレクトリからの相対パスだと見本どうしを比べる）、`.agents` 自体を含めてシンボリック
-  リンクが無いことを先に確かめる。すべて同一なら作業は要らない。違うファイルは由来の分からない差として示し、利用者の
+  リンクが無いことを先に確かめる。未コミットの変更の確認は `git -C <導入先>` で導入先を指す（作業ディレクトリは
+  一時ディレクトリのまま）。確かめる順番と各段のコマンドを番号つきで示し、リンク先の無い `.agents` もリンクとして
+  止まる。`.agents` が無いときに加え、別の用途の `.agents` だけがあって `.agents/skills` が無いときも新規の導入として
+  扱い、`.agents` か `.agents/skills` が通常のファイルなら「比較未完了」とする。すべて同一なら作業は要らない。違うファイルは由来の分からない差として示し、利用者の
   編集をユーザーに確かめてから、編集を保持したまま必要な差分だけを提案する。足りないファイルは承認の後に見本から写す。
   `--force` での一括上書き、導入先にだけあるファイルの削除はしない。片付けるのは記録した見本のパスだけで、見本を
   取得できないときや比べるコマンドが失敗したときは「比較未完了」と報告する。
@@ -27,7 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   directory outside the repository with the version and registry pinned (as in step 6), and
   compares it with the installed files at the same paths. The installed side is given as an
   absolute path (a path relative to the temporary directory would compare the reference with
-  itself), and symlinks, including `.agents` itself, are checked first. When all match, nothing is
+  itself), and symlinks, including `.agents` itself, are checked first. The check for uncommitted
+  changes uses `git -C <target>`, because the working directory stays the temporary one. The checks
+  are numbered with their commands, in order, and a dangling `.agents` link also stops as a link. A
+  repository with no `.agents/skills`, including one whose `.agents` is used for something else, is
+  treated as a new install, and a regular file at `.agents` or `.agents/skills` makes the comparison
+  incomplete. When all match, nothing is
   needed. Differences are shown as of unknown origin, the user confirms which are their own edits,
   and only the needed changes are proposed while keeping those edits. Missing files are copied from
   the reference after approval. It does not overwrite with `--force` or delete files that only the
