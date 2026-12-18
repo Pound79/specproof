@@ -52,7 +52,7 @@ gh release view "v$version"
 
 npm の trusted publisher は両パッケージで、所有者 `Pound79`、リポジトリ `specproof`、ワークフロー `release.yml`、Environment なし、`Allow npm publish` を指定します。OIDC に失敗すると npm の代替トークンで E404 または E401 が出ることがあります。設定を確認し、`gh run rerun <run-id> --failed` でやり直します。既に公開した版は再公開しません。
 
-Claude Code の `.claude/skills/release/` は履歴から変更記録を準備して同じスクリプトを実行します。SSH を使えない環境では、承認済みのコミットとタグを HTTPS 経由で送れます。資格情報は保存しません。
+Claude Code の `.claude/skills/release/` は履歴から変更記録を準備し、`--dry-run` の結果を示すところで止まります。スクリプトの本番の実行（コミット・タグ・push・公開）は、確認プロンプトに答えられる人が端末で行います。スクリプトは push するコミットを実行中に作るので、エージェントは送る内容を事前に示して承認を得られないためです。SSH を使えない環境では、人が次のコマンドでコミットとタグを HTTPS 経由で送れます。資格情報は保存しません。
 
 ```sh
 git -c credential.helper='!gh auth git-credential' push --atomic https://github.com/Pound79/specproof.git HEAD:main v0.1.5

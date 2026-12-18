@@ -5,16 +5,19 @@ description: >
   (@pound79/specproof = cli, @pound79/specproof-traceability = packages/traceability).
   specproof の新バージョンを切る / publish するときに使う。トリガ例: "リリースして",
   "v0.1.5 を出して", "バージョンを上げて publish", "cut a release", "bump and tag".
-  Drives scripts/release.sh, which bumps every workspace version + the lockfile
-  + the two Claude Code plugin manifests, stamps the CHANGELOG, verifies all
-  version sources agree, commits, tags vX.Y.Z, and pushes — the tag fires
-  .github/workflows/release.yml, which publishes to npm with provenance.
+  Prepares a release for scripts/release.sh, which bumps every workspace version
+  + the lockfile + the two Claude Code plugin manifests, stamps the CHANGELOG,
+  verifies all version sources agree, commits, tags vX.Y.Z, and pushes — the tag
+  fires .github/workflows/release.yml, which publishes to npm with provenance.
+  The agent stops after the --dry-run; a human runs the script itself.
 ---
 
 # Release specproof
 
 specproof の npm パッケージをリリースする。**機械的処理は `scripts/release.sh` が担う**ので、
-このスキルは判断が要る部分 — バージョン選定・CHANGELOG 執筆・最終確認 — を担当する。
+このスキルは判断が要る部分 — バージョン選定・CHANGELOG 執筆・`--dry-run` での確認 — を担当する。
+**`scripts/release.sh` の本番の実行（commit・タグ・push・npm 公開）は人間が端末で行う。**
+エージェントは `--yes` を付けて実行しない（理由は手順 4）。
 
 ## 必ず理解しておく前提
 
@@ -74,6 +77,8 @@ specproof の npm パッケージをリリースする。**機械的処理は `s
 ```bash
 git switch main && git pull --ff-only origin main
 ```
+SSH が使えない環境では、この `git pull` で止まる。送り方を自分で切り替えず、出力を示して
+この手順から先（手順 4 の `--dry-run` を含む）を人間に頼む。
 
 ### 3. CHANGELOG の `## [Unreleased]` を執筆（このスキルの主担当）
 - 前回タグからの差分を読む: `git log v<last>..main --oneline`
@@ -86,11 +91,28 @@ git switch main && git pull --ff-only origin main
 - **コミットは不要**。`scripts/release.sh` は CHANGELOG.md の未コミット編集だけは許容し、
   stamp 後にバージョン bump とまとめて 1 コミットにする（他の未コミット変更があると弾く）。
 
-### 4. リリーススクリプトを実行
+### 4. `--dry-run` で確かめ、本番の実行を人間に渡す
+エージェントが実行するのは `--dry-run` だけ:
 ```bash
-scripts/release.sh <version>        # 例: scripts/release.sh 0.1.5
-# または: npm run release -- <version>
+scripts/release.sh <version> --dry-run   # 例: scripts/release.sh 0.1.5 --dry-run
 ```
+次を示して止まる:
+- バージョン、`--dry-run` の出力、CHANGELOG の `[Unreleased]` の差分
+- 送り先（URL のホストとリポジトリのパスだけ）。認証情報（`user:token@` など）が出力に
+  載らないよう、生の `git remote get-url` は実行せず、出力の段階で伏せる:
+  `git remote get-url --push --all origin | sed -E 's#^(https?://)[^@/]*@#\1<redacted>@#'`。
+  `<redacted>` が出たら push 先として示さず、remote に認証情報が入っていると人間に伝える。
+  送るもの（`main` とタグ `v<version>`）、タグの push で npm 公開が始まること
+- 人間が端末で実行するコマンド: `scripts/release.sh <version>`（または
+  `npm run release -- <version>`）。スクリプトの確認プロンプトに人間が答える
+
+`--dry-run` は origin のタグを `git ls-remote` で確かめる。手順 2 の `git pull` が通ったのに
+ここで origin に届かず止まったときも、その出力を示し、`--dry-run` を人間に実行してもらう。
+
+本番の実行をエージェントが行わない理由: スクリプトは commit・タグ・push を 1 回で行うので、
+送るコミットの SHA を実行前に示せない。また確認プロンプトに答えられないエージェントが
+完走させるには `--yes` が要り、人間が内容を見る機会が無いまま公開まで進む。
+
 スクリプトがやること（**失敗しうる検証・検査は mutation 前**に実行し、さらに **mutation
 （bump / stamp）は snapshot され、コミット成立前に失敗・中断すれば自動 rollback** されるので、
 半端な bump 状態が残らない設計）:
@@ -106,7 +128,7 @@ scripts/release.sh <version>        # 例: scripts/release.sh 0.1.5
 
 便利オプション:
 - `--dry-run` — 前提チェックして実行計画だけ表示（変更しない）。まず叩いて確認すると安全。
-- `--yes` — 確認プロンプトを飛ばす（CI / 非対話）。
+- `--yes` — 確認プロンプトを飛ばす（CI / 非対話）。エージェントは使わない。
 - `--skip-checks` — ローカル検証を省略（CI 側でも走る）。
 - `--allow-empty-changelog` — Unreleased が空でもリリース（非推奨）。この場合 CHANGELOG に
   該当バージョン節の本文が無いため、Release workflow は自動で `--generate-notes`
@@ -131,16 +153,16 @@ GitHub Release は workflow が自動作成する（上記「必ず理解して�
 - **`build` job の `Verify tag matches package version` で落ちる** → 打ったタグと `cli/package.json` の
   version が食い違っている（`package.json` の bump 忘れ、またはタグの打ち間違い）。npm publish の
   前に落ちるので安全。`npm view <pkg> version` で現状を確認し、タグを打ち直すか
-  `package.json` を揃えてから再タグする。
+  `package.json` を揃えてから再タグする。タグの push は公開を始めるので、打ち直しは人間が行う。
 - **何も publish されない / workflow が skip した**（上記チェックは通ったのに）→
   既に publish 済みのバージョンでタグを打った。`npm view <pkg> version` で確認し、version を上げ直して
-  新しいタグを切る。
+  新しいタグを切る（手順 1〜4 をやり直し、本番の実行は人間が行う）。
 - **publish ステップが `E404 Not Found - PUT https://registry.npmjs.org/@pound79%2f...`・`E401`・
   `ENEEDAUTH` などの認証関連エラーで落ちる** → `E404` もパッケージが無いのではなく認証の失敗。
   次を確認する: そのパッケージの npmjs.com の Trusted Publisher 設定（repo・workflow ファイル名・
   environment・Allow `npm publish`）、publish job の `id-token: write`、runner の npm のバージョン
   （Trusted Publishing には npm 11.5.1 以上が要る）。エラーコードだけで原因を決めつけない。直したら
-  `gh run rerun <run-id> --failed` で失敗した job だけ再実行する（publish 済みの版は skip される）。
+  人間が `gh run rerun <run-id> --failed` で失敗した job だけ再実行する（publish 済みの版は skip される）。
 - **`Verify the downloaded artifact` か `verify-publish-tarball.sh` が `refusing to publish` で落ちる**
   → build job の成果物が想定と違う（artifact に 2 つの tarball 以外がある、または tarball から npm が
   読む `package.json` が checkout と一致しない・`.git` を含む）。正規の手順では起きないので、build 中に
@@ -148,13 +170,16 @@ GitHub Release は workflow が自動作成する（上記「必ず理解して�
   通さない。原因を直したら新しい patch 版で切り直す。
 - **workflow が `npm ci` で落ちる** → `package-lock.json` が package.json と不整合。
   手で version を編集していないか確認し、`npm version --workspaces` で揃え直す（スクリプト経由なら自動）。
-- **`git push` が SSH で失敗する制限環境** → HTTPS にフォールバック（token を config に残さない）:
+- **スクリプトがリリースコミットの後でタグの作成か push に失敗した** → スクリプトが表示する
+  続きの `git tag` / `git push --atomic` は人間が実行する。エージェントは出力を読んで状態を説明する。
+- **`git push` が SSH で失敗する制限環境** → エージェントは送り方を自分で切り替えない。失敗の
+  出力を示し、人間が HTTPS で送るときのコマンド（token を config に残さない）を渡す:
   ```bash
   git -c credential.helper='!gh auth git-credential' \
     push --atomic https://github.com/Pound79/specproof.git HEAD:main v<version>
   ```
 - **間違ったタグを push してしまった（publish 前に気づいた）** →
-  `git push --delete origin v<version>` でリモートタグを削除（既に publish 済みなら npm の unpublish は
+  人間が `git push --delete origin v<version>` でリモートタグを削除（既に publish 済みなら npm の unpublish は
   原則不可なので、次の patch を出す）。
 - **GitHub Release が CHANGELOG ではなく自動生成 notes になった** →
   `CHANGELOG.md` に `## [<version>]` 節が無い、または節が空（`scripts/release.sh` を通さず
