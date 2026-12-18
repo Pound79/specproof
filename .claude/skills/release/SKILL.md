@@ -77,6 +77,8 @@ specproof の npm パッケージをリリースする。**機械的処理は `s
 ```bash
 git switch main && git pull --ff-only origin main
 ```
+SSH が使えない環境では、この `git pull` で止まる。送り方を自分で切り替えず、出力を示して
+この手順から先（手順 4 の `--dry-run` を含む）を人間に頼む。
 
 ### 3. CHANGELOG の `## [Unreleased]` を執筆（このスキルの主担当）
 - 前回タグからの差分を読む: `git log v<last>..main --oneline`
@@ -101,8 +103,8 @@ scripts/release.sh <version> --dry-run   # 例: scripts/release.sh 0.1.5 --dry-r
 - 人間が端末で実行するコマンド: `scripts/release.sh <version>`（または
   `npm run release -- <version>`）。スクリプトの確認プロンプトに人間が答える
 
-`--dry-run` は origin のタグを `git ls-remote` で確かめる。SSH が使えない環境ではここで止まるので、
-その出力を示し、`--dry-run` も人間に実行してもらう。
+`--dry-run` は origin のタグを `git ls-remote` で確かめる。手順 2 の `git pull` が通ったのに
+ここで origin に届かず止まったときも、その出力を示し、`--dry-run` を人間に実行してもらう。
 
 本番の実行をエージェントが行わない理由: スクリプトは commit・タグ・push を 1 回で行うので、
 送るコミットの SHA を実行前に示せない。また確認プロンプトに答えられないエージェントが
