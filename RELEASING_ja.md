@@ -8,12 +8,32 @@
 
 ```sh
 git switch main && git pull --ff-only origin main
+# Dependabot が見ない 2 つの部品を確かめる（次の節）
 # CHANGELOG.md の [Unreleased] に今回の変更を書く
 npm run release -- 0.1.5 --dry-run
 npm run release -- 0.1.5
 ```
 
 バージョンは今回の値に置き換えます。今後の互換性変更と移行手順は同じリリース節に日英で書いてください。`main` 上で実行し、`CHANGELOG.md` 以外の未コミット変更がなく、対象タグが未作成であることを確認します。
+
+## リリース前: Dependabot が見ない部品の確認
+
+次の2つは、リリースのたびに手動で確認すると [SECURITY_ja.md](SECURITY_ja.md) で約束しています。リリーススクリプトは確認しません。
+
+| 部品 | 版を固定している場所 |
+|---|---|
+| `actions/github-script` | `templates/*/github-workflows/specproof-drift-check.yml`（すべてのアダプター） |
+| gitleaks のバイナリ | `.github/workflows/secret-scan.yml` の `GITLEAKS_VERSION` と `GITLEAKS_SHA256` |
+
+それぞれについて、次を行います。
+
+1. 固定した版に当たる脆弱性の情報が無いかを、[GitHub Advisory Database](https://github.com/advisories) と、上流のリポジトリ（[actions/github-script](https://github.com/actions/github-script)、[gitleaks/gitleaks](https://github.com/gitleaks/gitleaks)）の Security タブとリリースノートで調べます。取得に失敗したときは「無い」とみなしません。
+2. あれば、SECURITY_ja.md の期限内に直します。固定した版を PR で更新し、取り込んでからリリースします。上流に修正版が無ければ、SECURITY_ja.md のとおり、回避策か、影響するコード経路に到達しない理由を公開します。
+   - `actions/github-script`: 上流のリリースのタグが指すコミット SHA を使い、`# vX.Y.Z` のコメントも直します。全アダプターと、`cli/src/__tests__/templates.test.ts` の `EXPECTED_ACTION_SHAS` を一緒に変えます。
+   - gitleaks: 版と SHA-256 を一緒に変えます。`gitleaks_<version>_linux_x64.tar.gz` の SHA-256 は、リリースの `gitleaks_<version>_checksums.txt` から取ります。自分でダウンロードしたファイルから計算した値は使いません。
+3. 無ければ、新しい版が出ているだけの理由ではリリースを止めません。
+
+どちらかを確認できなかったときは、確認できるまでリリースしません。
 
 ## コマンドと復元
 

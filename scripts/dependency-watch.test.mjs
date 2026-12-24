@@ -71,3 +71,26 @@ test("雛形のワークフローの actions は自身のワークフローと�
     }
   }
 });
+
+// SECURITY.md は、Dependabot が見ない部品をリリースの前に手で確かめると約束している。
+// 手順に項目が無いと忘れるので、リリース手順（日英）と release skill に名前が載ることを確かめる。
+const MANUALLY_WATCHED = [...TEMPLATE_ONLY_ACTIONS, "gitleaks"];
+const RELEASE_GUIDES = [
+  ["RELEASING.md", "## Before releasing: check what Dependabot does not watch"],
+  ["RELEASING_ja.md", "## リリース前: Dependabot が見ない部品の確認"],
+  [".claude/skills/release/SKILL.md", "#### Dependabot が見ない部品の確認"],
+];
+
+test("手で追う部品の確認を、リリースの手順が名前を挙げて求める", () => {
+  for (const [file, heading] of RELEASE_GUIDES) {
+    const lines = read(file).split("\n");
+    const start = lines.indexOf(heading);
+    assert.notEqual(start, -1, `${file}: missing "${heading}"`);
+    const rest = lines.slice(start + 1);
+    const end = rest.findIndex((line) => /^#{1,4} /.test(line));
+    const section = rest.slice(0, end === -1 ? undefined : end).join("\n");
+    for (const name of MANUALLY_WATCHED) {
+      assert.ok(section.includes(name), `${file}: ${name} is not in the pre-release check`);
+    }
+  }
+});

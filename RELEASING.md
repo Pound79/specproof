@@ -27,6 +27,7 @@ For future releases, write compatibility changes and migration instructions in b
 
 ```bash
 git switch main && git pull --ff-only origin main
+# check the two parts Dependabot does not watch (next section)
 # edit CHANGELOG.md "## [Unreleased]" with this release's notes (no need to commit)
 npm run release -- 0.1.5      # or: scripts/release.sh 0.1.5
 ```
@@ -40,6 +41,39 @@ publishes both packages to npm with provenance. (Fallible work runs before any
 file is changed, and the version bump / stamp is snapshotted and rolled back if
 it fails partway — e.g. a failed `npm version` reify — so a failed or aborted run
 never leaves a half-bumped tree.)
+
+## Before releasing: check what Dependabot does not watch
+
+[SECURITY.md](SECURITY.md) promises that these two parts are checked by hand
+before each release. The release script does not check them.
+
+| Part | Where it is pinned |
+|---|---|
+| `actions/github-script` | `templates/*/github-workflows/specproof-drift-check.yml` (every adapter) |
+| gitleaks binary | `GITLEAKS_VERSION` and `GITLEAKS_SHA256` in `.github/workflows/secret-scan.yml` |
+
+For each part:
+
+1. Look for an advisory that affects the pinned version, in the
+   [GitHub Advisory Database](https://github.com/advisories) and in the
+   Security tab and release notes of the upstream repository
+   ([actions/github-script](https://github.com/actions/github-script),
+   [gitleaks/gitleaks](https://github.com/gitleaks/gitleaks)). A lookup that
+   fails is not "no advisory".
+2. If there is one, fix it within the windows in SECURITY.md. Bump the pin
+   through a pull request and merge it before releasing. If upstream has no fix,
+   publish the workaround or the reason the vulnerable path is not reachable, as
+   SECURITY.md says.
+   - `actions/github-script`: use the commit SHA that the upstream release tag
+     points to, update the `# vX.Y.Z` comment, and change every adapter and
+     `EXPECTED_ACTION_SHAS` in `cli/src/__tests__/templates.test.ts` together.
+   - gitleaks: change the version and the SHA-256 together. Take the SHA-256 of
+     `gitleaks_<version>_linux_x64.tar.gz` from the release's
+     `gitleaks_<version>_checksums.txt`, not from a file you downloaded and
+     hashed yourself.
+3. If there is none, a newer version alone does not block the release.
+
+If you could not check one of them, do not release until you have.
 
 ## How the publish actually works (read this once)
 

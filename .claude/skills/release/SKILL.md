@@ -80,6 +80,14 @@ git switch main && git pull --ff-only origin main
 SSH が使えない環境では、この `git pull` で止まる。送り方を自分で切り替えず、出力を示して
 この手順から先（手順 4 の `--dry-run` を含む）を人間に頼む。
 
+#### Dependabot が見ない部品の確認
+`actions/github-script` と gitleaks は、リリースのたびに手で確かめると `SECURITY.md` で約束している。
+調べ方と、見つかったときの直し方は `RELEASING.md` の「Before releasing: check what Dependabot does
+not watch」に従う。
+- 固定した版、調べた先、結果（該当なし / 該当あり / 未確認）を部品ごとに控え、手順 4 で示す。
+- 取得に失敗したものは「未確認」とし、「該当なし」と書かない。
+- 該当ありか未確認が残れば、手順 3 に進まずに止まり、人間に伝える。
+
 ### 3. CHANGELOG の `## [Unreleased]` を執筆（このスキルの主担当）
 - 前回タグからの差分を読む: `git log v<last>..main --oneline`
 - 各コミット / PR を Keep a Changelog 形式（`### Added/Changed/Fixed/Removed`）に整理し、
@@ -98,6 +106,7 @@ scripts/release.sh <version> --dry-run   # 例: scripts/release.sh 0.1.5 --dry-r
 ```
 次を示して止まる:
 - バージョン、`--dry-run` の出力、CHANGELOG の `[Unreleased]` の差分
+- 手順 2 で控えた、Dependabot が見ない部品の確認の結果
 - 送り先（URL のホストとリポジトリのパスだけ）。認証情報（`user:token@` など）が出力に
   載らないよう、生の `git remote get-url` は実行せず、出力の段階で伏せる:
   `git remote get-url --push --all origin | sed -E 's#^(https?://)[^@/]*@#\1<redacted>@#'`。
