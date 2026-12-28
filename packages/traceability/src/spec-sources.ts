@@ -36,18 +36,10 @@ export interface SpecSource {
  * - read-failed: git が途中で失敗した（object を読めない・呼び出しの上限や期限）
  */
 export type SpecSourceUnavailableReason =
-  | "source-missing"
-  | "source-unreadable"
-  | "ref-unresolved"
-  | "recorded-missing"
-  | "read-failed";
+  "source-missing" | "source-unreadable" | "ref-unresolved" | "recorded-missing" | "read-failed";
 
 export type SpecSourceStatus =
-  | "current"
-  | "outdated"
-  | "path-missing"
-  | "unrecorded"
-  | "unavailable";
+  "current" | "outdated" | "path-missing" | "unrecorded" | "unavailable";
 
 export interface SpecSourceResult {
   name: string;
