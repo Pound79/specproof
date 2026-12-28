@@ -2,8 +2,9 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    // 大きい manifest の解析が他の worker の変換処理と競合しないようにする。
-    maxWorkers: 1,
+    // 試験の多くは git や CLI の子プロセスを待つので、2 つまでは並べても 1 件ごとの時間は大きく伸びない。
+    // 4 つでは git を多く起動する試験が既定の 5 秒を超えることがある。
+    maxWorkers: 2,
     coverage: {
       provider: "v8",
       reporter: ["text", "json-summary"],

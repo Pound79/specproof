@@ -287,7 +287,8 @@ describe("specproof-check --since-bless のコミットごとのまとめ", () =
     assert.equal(existsSync(marker), false);
   });
 
-  test("テキストは 20 コミットまでにし、長い件名は切る", () => {
+  // git のコミットを 20 件以上作るので、遅い環境では既定の 5 秒に収まらないことがある。
+  test("テキストは 20 コミットまでにし、長い件名は切る", { timeout: 20_000 }, () => {
     for (let i = 0; i < 21; i += 1) {
       writeFileSync(path.join(root, "src", "a.ts"), `export const a = ${100 + i};\n`);
       commitAll(root, `change ${i} ${"x".repeat(i === 20 ? 200 : 1)}`);

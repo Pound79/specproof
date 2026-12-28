@@ -158,7 +158,10 @@ describe("--record-spec-source は、取り込み元の HEAD が paths の中で
     assert.match(result.stderr, /--allow-head-mismatch/);
   });
 
-  test("paths が上限の 64 件でも、git の起動の上限の内で最後の 1 件の違いを見つける", () => {
+  // git を多く起動するので、遅い環境では既定の 5 秒に収まらないことがある。
+  test("paths が上限の 64 件でも、git の起動の上限の内で最後の 1 件の違いを見つける", {
+    timeout: 20_000,
+  }, () => {
     const names = Array.from({ length: 64 }, (_, index) => `f${index + 1}`);
     git(source, ["switch", "-q", "develop"]);
     for (const name of names) writeFileSync(path.join(source, name), `${name}\n`);

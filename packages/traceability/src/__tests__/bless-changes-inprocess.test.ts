@@ -172,7 +172,10 @@ describe("groupChangesSinceBless（ライブラリ）", () => {
     expect(changes.notGrouped.failed).toBe(0);
   });
 
-  it("テキストは 20 コミットまでにし、長い件名を切り、見えない文字を除く", async () => {
+  // git のコミットを 20 件以上作るので、遅い環境では既定の 5 秒に収まらないことがある。
+  it("テキストは 20 コミットまでにし、長い件名を切り、見えない文字を除く", {
+    timeout: 20_000,
+  }, async () => {
     for (let i = 0; i < 21; i += 1) {
       writeFileSync(path.join(root, "src", "a.ts"), `export const a = ${100 + i};\n`);
       commitAll(root, i === 20 ? `long​ ${"x".repeat(200)}` : `change ${i}`);
