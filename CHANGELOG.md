@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `specproof-check --since-bless` の git の起動を減らした。履歴の版ごとに起動していた `git show` を、最大 17 版を
+  まとめて読む `git cat-file --batch` に替えた。まとめて読めなかった版は、これまでどおり 1 件ずつ読む。全体の
+  上限（2,000 回・60 秒）は、まとめて読んだ版も 1 件ずつ数える。出力は変わらない。
+- `specproof-check --since-bless` starts fewer git processes. It used to run `git show` for every version in
+  the history and now reads up to 17 versions at a time with `git cat-file --batch`. Versions that cannot be
+  read that way are still read one at a time. The overall limits (2,000 calls, 60 seconds) still
+  apply, with each version read from a batch counted as one call. The output is unchanged.
+
 ## [0.13.0] - 2026-12-18
 
 ### Changed

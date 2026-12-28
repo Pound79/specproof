@@ -27,7 +27,7 @@ The engine root can be a subdirectory of the Git repository. If discovery finds 
 | Operation | Git commands |
 |---|---|
 | Root discovery | `git rev-parse --resolve-git-dir .git --is-inside-work-tree --show-prefix` at the boundary or `git rev-parse --show-toplevel` if no boundary was found. Arguments are passed as an array without a shell |
-| `specproof-check --since-bless` | `git rev-parse`, `git log`, `git show`, `git rev-list`, `git ls-tree` |
+| `specproof-check --since-bless` | `git rev-parse`, `git log`, `git cat-file --batch`, `git show`, `git rev-list`, `git ls-tree` |
 | `specproof-update --record-spec-source` and `specproof-check --spec-sources` | In the source checkout, `git config --null --list` to detect partial clones, `git for-each-ref` for exact ref names, `git rev-parse` and `git ls-tree` |
 
 The engine does not execute `commands.*` or `specSources[].importCommand`.
@@ -42,9 +42,9 @@ When recording a source, the engine resolves the fixed `HEAD` and compares its c
 
 Source checks can reveal repository existence and commit IDs. An existing `repo` path that cannot be read as a source produces `spec-source-unresolved`. An absent path produces no such warning. Text output, annotations and JSON can therefore disclose the existence of a path even when it is not a Git repository. Unreadable sources share a diagnostic that does not identify ownership, worktrees or partial clones individually. Omit `--spec-sources` in PR CI. Source checkouts are read only when requested.
 
-**History lookup.** The engine reads recorded content with `git show <commit>:<path>`. It avoids working-tree Git operations such as `status` and `diff`, which can invoke filters from `.gitattributes`. The runner disables fsmonitor, signature verification and `log.follow`, and sets `safe.bareRepository=explicit` to prevent implicit discovery of bare repositories in the worktree.
+**History lookup.** The engine reads recorded content in batches with `git cat-file --batch`, and reads any version that this does not return with `git show <commit>:<path>`. It avoids working-tree Git operations such as `status` and `diff`, which can invoke filters from `.gitattributes`. The runner disables fsmonitor, signature verification and `log.follow`, and sets `safe.bareRepository=explicit` to prevent implicit discovery of bare repositories in the worktree.
 
-For `--since-bless`, manifest paths are PR-controlled. Git receives an argument array without a shell. Paths follow `--` or occur in the form `<commit>:./<path>`. The runner sets `GIT_LITERAL_PATHSPECS=1` for literal matching, `GIT_NO_LAZY_FETCH=1` to suppress retrieval of missing objects, and `GIT_TERMINAL_PROMPT=0` to disable credential prompts. Older Git versions that do not recognize `GIT_NO_LAZY_FETCH` may still fetch. Git reads the checkout's `.git/config`. The engine prints a suggested `git diff` command only for paths with characters that can be safely quoted across shells. The command uses a full commit ID and a `:(top,literal)` path.
+For `--since-bless`, manifest paths are PR-controlled. Git receives an argument array without a shell. Paths follow `--` or occur in the form `<commit>:./<path>`. `cat-file --batch` receives them on standard input, one per line; paths containing a line feed, carriage return or NUL are not passed that way. The runner sets `GIT_LITERAL_PATHSPECS=1` for literal matching, `GIT_NO_LAZY_FETCH=1` to suppress retrieval of missing objects, and `GIT_TERMINAL_PROMPT=0` to disable credential prompts. Older Git versions that do not recognize `GIT_NO_LAZY_FETCH` may still fetch. Git reads the checkout's `.git/config`. The engine prints a suggested `git diff` command only for paths with characters that can be safely quoted across shells. The command uses a full commit ID and a `:(top,literal)` path.
 
 ### CLI
 
@@ -107,7 +107,7 @@ A hash is computed from the content decoded as UTF-8, after removing a leading B
 | Read and hash spec, implementation and feature contents | Regular files up to 8 MiB each, up to 32 concurrent reads |
 | Scan directories for `layout.featuresDir` and `layout.implGlobs` | Up to 256 impl globs of 1,024 characters each. File count is unbounded |
 | Compare features during lint for duplicates and possible contradictions | No explicit limit |
-| Find historical versions and group changes by commit with `specproof-check --since-bless` | Search the 200 most recent commits per path and read each path's history and versions once across its references. Grouping considers up to 200 commits per blessed-version/path pair and reads the first-parent sequence once, up to 20,000 commits, for ordering. The operations share a budget of 2,000 Git calls and 60 seconds. The output signals when the budget is exhausted. Each Git call has a 10-second timeout and an 8 MiB output limit |
+| Find historical versions and group changes by commit with `specproof-check --since-bless` | Search the 200 most recent commits per path and read each path's history and versions once across its references. Grouping considers up to 200 commits per blessed-version/path pair and reads the first-parent sequence once, up to 20,000 commits, for ordering. The operations share a budget of 60 seconds and 2,000 Git calls and versions read. A process that prefetches versions in a batch is not counted; each version used from it is. The output signals when the budget is exhausted. Each Git call has a 10-second timeout and an 8 MiB output limit |
 
 Unbounded operations consume time and memory as the repository grows. Set a job-level `timeout-minutes`, for example 10 minutes, to keep unusually large inputs from consuming the default 360 minutes.
 

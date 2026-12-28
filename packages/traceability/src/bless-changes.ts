@@ -4,19 +4,22 @@
 //
 // 候補のコミットごとに、その版と第 1 親の版を参照の単位（spec の見出しは節、ほかはファイル）の hash で比べ、
 // 変わったものだけを割り当てる。その版が bless した中身と同じなら、bless した版を持ち込んだだけ（ブランチで
-// bless してマージした等）なので割り当てない。版の中身は `git show <commit>:<path>` で読み、作業ツリーを読む
+// bless してマージした等）なので割り当てない。版の中身は git のオブジェクトから読み（version-reader.ts）、作業ツリーを読む
 // git（status・diff）は使わない（.gitattributes のフィルタを起動しうる）。コミットしていない変更も、HEAD の版と
 // 今の中身の hash を比べて決める。
 import type { BlessHistory } from "./bless-history.js";
 import { headingLevelsOf, MAX_COMMITS, matchesVersion, versionHasher } from "./bless-history.js";
 import type { DriftEntry } from "./check.js";
 import type { GitRunner } from "./git-runner.js";
+import { createVersionTextReader, VERSION_BATCH, versionSpec } from "./version-reader.js";
 import { FILE_MISSING, normalizeSourceContent, withSectionScanCache } from "./hash.js";
 import type { TraceabilityManifest } from "./manifest.js";
 
 const COMMIT_ID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 /** 並べ替えに使う first-parent の列の長さの上限。これより古いコミットは後ろに置く。 */
 const RANK_LIMIT = 20_000;
+/** 1 回に先読みする候補のコミットの数。それぞれ、その版と第 1 親の版の 2 つを読む。 */
+const PREFETCH_COMMITS = VERSION_BATCH / 2;
 
 export interface GroupedReference {
   side: DriftEntry["side"];
@@ -95,17 +98,25 @@ const classifyMissing = async (
 // 版の中身を 1 回だけ読む。無い（消えた・まだ無い）版は null、読めなかった版は FAILED。
 const versionReader = (git: GitRunner) => {
   const cache = new Map<string, Version>();
-  return async (rev: string, searchPath: string): Promise<Version> => {
+  const texts = createVersionTextReader(git);
+  const prefetch = (revs: string[], searchPath: string): Promise<void> =>
+    texts.prefetch(
+      revs
+        .filter((rev) => !cache.has(`${rev}\u0000${searchPath}`))
+        .map((rev) => versionSpec(rev, searchPath)),
+    );
+  const read = async (rev: string, searchPath: string): Promise<Version> => {
     const key = `${rev}\u0000${searchPath}`;
     const cached = cache.get(key);
     if (cached !== undefined) return cached;
-    const shown = await git.run(["show", `${rev}:./${searchPath}`]);
+    const shown = await texts.read(versionSpec(rev, searchPath));
     const version = shown.ok
       ? versionHasher(normalizeSourceContent(shown.stdout))
       : await classifyMissing(git, rev, searchPath);
     if (!git.exhausted) cache.set(key, version);
     return version;
   };
+  return { prefetch, read };
 };
 
 // 参照の単位の中身を表す値（比べるためだけに使う）。spec の見出しは、登録された段の節の hash を並べる。
@@ -228,7 +239,7 @@ const groupChangesUncached = async (
   history: BlessHistory,
   manifest: TraceabilityManifest,
 ): Promise<ChangesSinceBless> => {
-  const read = versionReader(git);
+  const { prefetch, read } = versionReader(git);
   const levelsOf = (index: number): number[] => headingLevelsOf(manifest, entries[index]);
   const subjects = new Map<string, string>();
   const byCommit = new Map<string, Set<number>>();
@@ -260,7 +271,16 @@ const groupChangesUncached = async (
       for (const index of range.indexes) failed.add(index);
     }
     if ((candidates ?? []).length >= MAX_COMMITS) truncated = true;
-    for (const { commit, subject } of candidates ?? []) {
+    const commits = candidates ?? [];
+    for (const [position, { commit, subject }] of commits.entries()) {
+      if (position % PREFETCH_COMMITS === 0) {
+        const end = position + PREFETCH_COMMITS;
+        const revs = commits
+          .slice(position, end)
+          .flatMap((item) => [item.commit, `${item.commit}^1`]);
+        // 最後の組には、候補の後で読む HEAD も入れる。
+        await prefetch(end >= commits.length ? [...revs, "HEAD"] : revs, range.searchPath);
+      }
       const current = await read(commit, range.searchPath);
       const parent = await read(`${commit}^1`, range.searchPath);
       if (git.exhausted) break;

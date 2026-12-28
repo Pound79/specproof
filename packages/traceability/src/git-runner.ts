@@ -5,7 +5,8 @@
 // - GIT_LITERAL_PATHSPECS でワイルドカードや `:(...)` を文字どおりに扱わせる。
 // - 部分 clone で足りない版を取りに行かせない（GIT_NO_LAZY_FETCH）。資格情報を尋ねさせない（GIT_TERMINAL_PROMPT=0）。
 // - リポジトリの設定で外部のプログラムを動かさない（下の SAFE_CONFIG）。作業ツリーを読む呼び出し（status・diff）は
-//   .gitattributes のフィルタを起動しうるので使わず、版の中身は `git show <commit>:<path>` で読む。
+//   .gitattributes のフィルタを起動しうるので使わず、版の中身は `git show <commit>:<path>` か、それと同じ中身を
+//   まとめて返す `git cat-file --batch` で読む。
 import { execFile } from "node:child_process";
 
 const MAX_GIT_CALLS = 2_000;
@@ -27,6 +28,14 @@ export interface GitRunnerOptions {
 
 export interface GitRunner {
   run(args: string[]): Promise<GitResult>;
+  /**
+   * `<commit>:./<path>` の中身を、git を 1 回だけ起動してまとめて先読みする。読めたファイルだけを返す（無い版・
+   * ファイルでないもの・git の失敗・出力の上限を超えたときは含めない）ので、返らなかったものは run で読み直す。
+   * ここでは起動回数に数えない。使うときに charge で 1 件ずつ数える。
+   */
+  readBlobs(specs: string[]): Promise<ReadonlyMap<string, string>>;
+  /** 先読みした中身を 1 件使うことを、git の起動 1 回と同じに数える。上限に達していれば false（使わない）。 */
+  charge(): boolean;
   /** 時間の上限を過ぎていれば打ち切りにする。照合のループの中でも見る（git を起動しない間も止まるように）。 */
   overDeadline(): boolean;
   readonly exhausted: boolean;
@@ -93,12 +102,52 @@ export const gitEnvironment = ({ inheritConfig = false } = {}): NodeJS.ProcessEn
   ...GIT_ENV,
 });
 
+// `git cat-file --batch` の出力（`<id> <type> <size>\n<中身>\n` の並び）から、ファイルの中身を取り出す。
+// 読めなかったものは、見出しの代わりに `<spec> missing` などの 1 行になる。形が合わなければ何も返さない。
+const parseBatch = (output: Buffer, specs: string[]): ReadonlyMap<string, string> => {
+  const blobs = new Map<string, string>();
+  let offset = 0;
+  for (const spec of specs) {
+    const end = output.indexOf(0x0a, offset);
+    if (end < 0) return new Map();
+    const header = /^[0-9a-f]{40,64} ([a-z]+) (\d+)$/.exec(output.toString("utf8", offset, end));
+    offset = end + 1;
+    if (header === null) continue;
+    const contentEnd = offset + Number(header[2]);
+    if (output[contentEnd] !== 0x0a) return new Map();
+    if (header[1] === "blob") blobs.set(spec, output.toString("utf8", offset, contentEnd));
+    offset = contentEnd + 1;
+  }
+  return offset === output.length ? blobs : new Map();
+};
+
 export const createGitRunner = (repoRoot: string, options: GitRunnerOptions = {}): GitRunner => {
   const maxCalls = options.maxGitCalls ?? MAX_GIT_CALLS;
   const deadline = Date.now() + (options.deadlineMs ?? DEADLINE_MS);
   let calls = 0;
   let exhausted = false;
+  const charge = (): boolean => {
+    if (exhausted || calls >= maxCalls || Date.now() >= deadline) {
+      exhausted = true;
+      return false;
+    }
+    calls += 1;
+    return true;
+  };
+  const gitArgs = (args: string[]): string[] => [
+    ...SAFE_CONFIG,
+    ...(options.gitDir === undefined ? [] : [`--git-dir=${options.gitDir}`]),
+    ...args,
+  ];
+  const execOptions = () => ({
+    cwd: repoRoot,
+    env: gitEnvironment(),
+    maxBuffer: MAX_OUTPUT_BYTES,
+    timeout: GIT_TIMEOUT_MS,
+    windowsHide: true,
+  });
   return {
+    charge,
     get exhausted() {
       return exhausted;
     },
@@ -107,34 +156,33 @@ export const createGitRunner = (repoRoot: string, options: GitRunnerOptions = {}
       return exhausted;
     },
     run: (args) => {
-      if (exhausted || calls >= maxCalls || Date.now() >= deadline) {
-        exhausted = true;
-        return Promise.resolve({ ok: false });
-      }
-      calls += 1;
+      if (!charge()) return Promise.resolve({ ok: false });
       return new Promise((resolve) => {
-        execFile(
-          "git",
-          [
-            ...SAFE_CONFIG,
-            ...(options.gitDir === undefined ? [] : [`--git-dir=${options.gitDir}`]),
-            ...args,
-          ],
-          {
-            cwd: repoRoot,
-            encoding: "utf8",
-            env: gitEnvironment(),
-            maxBuffer: MAX_OUTPUT_BYTES,
-            timeout: GIT_TIMEOUT_MS,
-            windowsHide: true,
-          },
-          (error, stdout) =>
-            resolve(
-              error
-                ? { ok: false, ...(typeof error.code === "number" ? { code: error.code } : {}) }
-                : { ok: true, stdout },
-            ),
+        execFile("git", gitArgs(args), { ...execOptions(), encoding: "utf8" }, (error, stdout) =>
+          resolve(
+            error
+              ? { ok: false, ...(typeof error.code === "number" ? { code: error.code } : {}) }
+              : { ok: true, stdout },
+          ),
         );
+      });
+    },
+    readBlobs: (specs) => {
+      // 1 行に 1 件を渡すので、改行を含むパスは区切りを壊し、NUL を含むパスは途中で切れて別のファイルを指す。
+      const lines = specs.filter((spec) => !/[\0\r\n]/.test(spec));
+      if (lines.length === 0 || exhausted || calls >= maxCalls || Date.now() >= deadline) {
+        return Promise.resolve(new Map());
+      }
+      return new Promise((resolve) => {
+        const child = execFile(
+          "git",
+          gitArgs(["cat-file", "--batch"]),
+          { ...execOptions(), encoding: "buffer" },
+          (error, stdout) => resolve(error ? new Map() : parseBatch(stdout, lines)),
+        );
+        // git が読み終える前に終わると書き込みが EPIPE になる。結果は上の終了の処理で決まる。
+        child.stdin?.on("error", () => {});
+        child.stdin?.end(`${lines.join("\n")}\n`);
       });
     },
   };
