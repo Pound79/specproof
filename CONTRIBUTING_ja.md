@@ -12,9 +12,11 @@ npm run typecheck
 npm run build
 npm run lint
 npm run format:check
-npm test
 npm run test:coverage
+npm run test:scripts
 ```
+
+`npm run test:coverage` は Vitest の全テストを実行してカバレッジの下限も検査し、`npm run test:scripts` はスクリプト試験を実行します。`npm test` は同じテストをカバレッジ無しで実行するものなので、重ねて流す必要はありません。
 
 整形は `npm run format` です。カバレッジと CI の設定は[品質基準](docs/quality-gates.md)を参照してください。
 

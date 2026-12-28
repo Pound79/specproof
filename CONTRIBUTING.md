@@ -12,9 +12,11 @@ npm run typecheck
 npm run build
 npm run lint
 npm run format:check
-npm test
 npm run test:coverage
+npm run test:scripts
 ```
+
+`npm run test:coverage` runs all Vitest tests and checks the coverage thresholds, and `npm run test:scripts` runs the script tests. `npm test` runs the same tests without coverage, so you do not need to run it as well.
 
 Use `npm run format` to format the sources. See the [quality gates](docs/quality-gates_en.md) for coverage and CI settings.
 

@@ -55,11 +55,13 @@ jobs:
       - name: Formatting
         run: npm run format:check
 
-      - name: Test
-        run: npm test
-
-      - name: Coverage thresholds
+      # `npm run test:coverage` runs every vitest test that `npm test` runs, plus
+      # the thresholds, so `npm test` here would only run them a second time.
+      - name: Test with coverage thresholds
         run: npm run test:coverage
+
+      - name: Script tests
+        run: npm run test:scripts
 
   # Regression guard for REVIEW 2026-07-06 finding C4: a version of the
   # playwright template's specproof.config.yaml had `commands` that only ran

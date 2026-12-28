@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the history and now reads up to 17 versions at a time with `git cat-file --batch`. Versions that cannot be
   read that way are still read one at a time. The overall limits (2,000 calls, 60 seconds) still
   apply, with each version read from a batch counted as one call. The output is unchanged.
+- `specSources` の `paths` を比べるときと記録するときの git の起動を減らした。`paths` 1 件ごとに起動していた
+  `git ls-tree` を、1 つのコミットにつき 1 回にまとめる（`paths` が非常に長いときは分ける）。入れ子の `paths`（`docs` と `docs/api` など）は、まとめると
+  git が親の行を出さないので、これまでどおり 1 件ずつ読む。判定の結果は変わらない。
+- Comparing and recording the `paths` of `specSources` starts fewer git processes. `git ls-tree` used to
+  run once per path and now runs once per commit (split when the paths are very long). Nested `paths` (such as `docs` and `docs/api`) are still
+  read one at a time, because git omits the parent's entry when both are passed together. Results are
+  unchanged.
 
 ## [0.13.0] - 2026-12-18
 

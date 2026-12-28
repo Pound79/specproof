@@ -317,28 +317,22 @@ const resolveSourceRef = async (
   return { reason: "missing" in peeled ? "ref-unresolved" : "read-failed" };
 };
 
-// コミットの中のパス（省略時はツリー全体）を比べるための値。パスが無ければ null、読めなければ undefined。
-// パスは「mode type object id」にする。通常のファイルとシンボリックリンクは、中身（指す先の文字列）が同じだと
-// object id も同じになるので、mode も含めて比べる（ツリーの id は子の mode を含むので、ツリー全体はそのまま）。
-const objectIdAt = async (
-  git: GitRunner,
-  commit: string,
-  entry: string | undefined,
-): Promise<string | null | undefined> => {
-  if (entry === undefined || entry === ".") {
-    const tree = await git.run([
-      "rev-parse",
-      "--verify",
-      "--quiet",
-      "--end-of-options",
-      `${commit}^{tree}`,
-    ]);
-    const id = tree.ok ? tree.stdout.trim() : "";
-    return OBJECT_ID.test(id) ? id : undefined;
-  }
-  const listed = await git.run(["ls-tree", "-z", "--full-tree", commit, "--", entry]);
-  if (!listed.ok) return undefined;
-  const lines = listed.stdout.split("\u0000").filter((record) => record.endsWith(`\t${entry}`));
+// コミットのツリー全体の id。読めなければ undefined。
+const treeIdOf = async (git: GitRunner, commit: string): Promise<string | undefined> => {
+  const tree = await git.run([
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    "--end-of-options",
+    `${commit}^{tree}`,
+  ]);
+  const id = tree.ok ? tree.stdout.trim() : "";
+  return OBJECT_ID.test(id) ? id : undefined;
+};
+
+// ls-tree の出力から 1 つのパスの値を読む。パスが無ければ null、読めなければ undefined。
+const entryIdIn = (records: string[], entry: string): string | null | undefined => {
+  const lines = records.filter((record) => record.endsWith(`\t${entry}`));
   if (lines.length === 0) return null;
   // 同じ名前のエントリが重複した壊れた tree は、どれを比べるか決められないので読めないものとする。
   if (lines.length > 1) return undefined;
@@ -346,6 +340,49 @@ const objectIdAt = async (
   return ENTRY_MODE.test(mode) && ENTRY_TYPE.test(type) && OBJECT_ID.test(id)
     ? `${mode} ${type} ${id}`
     : undefined;
+};
+
+// 1 回の ls-tree に渡すパスの長さの合計の上限。コマンド行の長さの上限（Windows は約 32,000 文字）に収める。
+const MAX_GROUP_LENGTH = 16_000;
+
+const splitByLength = (paths: string[]): string[][] =>
+  paths.reduce<string[][]>((groups, entry) => {
+    const last = groups.at(-1);
+    return last !== undefined && [...last, entry].join(" ").length <= MAX_GROUP_LENGTH
+      ? [...groups.slice(0, -1), [...last, entry]]
+      : [...groups, [entry]];
+  }, []);
+
+// ls-tree に渡すパスの組。入れ子のパス（docs と docs/api）を一緒に渡すと、git は docs の行を出さずに中の
+// エントリを並べるので、入れ子になるものは 1 件ずつ、それ以外はまとめて読む。
+const lsTreeGroups = (paths: string[]): string[][] => {
+  const unique = [...new Set(paths)];
+  const isNested = (entry: string): boolean =>
+    unique.some((other) => other.startsWith(`${entry}/`) || entry.startsWith(`${other}/`));
+  const separate = unique.filter((entry) => !isNested(entry));
+  return [...splitByLength(separate), ...unique.filter(isNested).map((entry) => [entry])];
+};
+
+// コミットの中の paths を比べるための値。無いパスは null。1 つでも読めなければ undefined。
+// 値は「mode type object id」にする。通常のファイルとシンボリックリンクは、中身（指す先の文字列）が同じだと
+// object id も同じになるので、mode も含めて比べる（ツリーの id は子の mode を含むので、ツリー全体はそのまま）。
+const objectIdsAt = async (
+  git: GitRunner,
+  commit: string,
+  paths: string[],
+): Promise<ReadonlyMap<string, string | null> | undefined> => {
+  const ids = new Map<string, string | null>();
+  for (const group of lsTreeGroups(paths)) {
+    const listed = await git.run(["ls-tree", "-z", "--full-tree", commit, "--", ...group]);
+    if (!listed.ok) return undefined;
+    const records = listed.stdout.split("\u0000");
+    for (const entry of group) {
+      const id = entryIdIn(records, entry);
+      if (id === undefined) return undefined;
+      ids.set(entry, id);
+    }
+  }
+  return ids;
 };
 
 export interface SourceToRecord {
@@ -365,7 +402,7 @@ export interface SourceToRecord {
 }
 
 // HEAD と ref のコミットで、paths（省略時はツリー全体）の中身を比べる。読めなければ undefined。
-// ref 側は読んだ id（refIds）を使い、git の起動を paths 1 つにつき 1 回に抑える（上限は 2 * MAX_PATHS + 8）。
+// ref 側は読んだ id（refIds）を使う。
 const pathsDifferingFromHead = async (
   git: GitRunner,
   source: SpecSource,
@@ -373,17 +410,17 @@ const pathsDifferingFromHead = async (
   head: string | undefined,
   refIds: ReadonlyMap<string, string | null>,
 ): Promise<string[] | undefined> => {
-  const entries: (string | undefined)[] = source.paths.length === 0 ? [undefined] : source.paths;
-  if (head === undefined) return entries.map((entry) => entry ?? ".");
+  const wholeTree = source.paths.length === 0;
+  if (head === undefined) return wholeTree ? ["."] : source.paths;
   if (head === commit) return [];
-  const differing: string[] = [];
-  for (const entry of entries) {
-    const atRef = entry === undefined ? await objectIdAt(git, commit, entry) : refIds.get(entry);
-    const atHead = await objectIdAt(git, head, entry);
-    if (atHead === undefined || atRef === undefined) return undefined;
-    if (atHead !== atRef) differing.push(entry ?? ".");
+  if (wholeTree) {
+    const atRef = await treeIdOf(git, commit);
+    const atHead = await treeIdOf(git, head);
+    if (atRef === undefined || atHead === undefined) return undefined;
+    return atRef === atHead ? [] : ["."];
   }
-  return differing;
+  const headIds = await objectIdsAt(git, head, source.paths);
+  return headIds && source.paths.filter((entry) => headIds.get(entry) !== refIds.get(entry));
 };
 
 /**
@@ -400,12 +437,8 @@ export const readSourceToRecord = async (
   const resolved = await resolveSourceRef(git, source.ref);
   if (!("commit" in resolved)) return undefined;
   const { commit } = resolved;
-  const refIds = new Map<string, string | null>();
-  for (const entry of source.paths) {
-    const id = await objectIdAt(git, commit, entry);
-    if (id === undefined) return undefined;
-    refIds.set(entry, id);
-  }
+  const refIds = await objectIdsAt(git, commit, source.paths);
+  if (refIds === undefined) return undefined;
   const missingPaths = source.paths.filter((entry) => refIds.get(entry) === null);
   const head = await resolveCommit(git, "HEAD");
   const headMismatch = await pathsDifferingFromHead(git, source, commit, head, refIds);
@@ -426,20 +459,25 @@ const compareSource = async (
   current: string,
 ): Promise<SpecSourceResult> => {
   const base = { name: source.name, recorded, current };
-  const entries: (string | undefined)[] = source.paths.length === 0 ? [undefined] : source.paths;
-  const missingPaths: string[] = [];
-  let outdated = false;
-  for (const entry of entries) {
-    const before = await objectIdAt(git, recorded, entry);
-    const after = await objectIdAt(git, current, entry);
-    // 読めなかったものを「同じ」と扱わない。
-    if (before === undefined || after === undefined) {
-      return { name: source.name, status: "unavailable", recorded, reason: "read-failed" };
-    }
-    if (after === null && entry !== undefined) missingPaths.push(entry);
-    if (before !== after) outdated = true;
+  // 読めなかったものを「同じ」と扱わない。
+  const unreadable: SpecSourceResult = {
+    name: source.name,
+    status: "unavailable",
+    recorded,
+    reason: "read-failed",
+  };
+  if (source.paths.length === 0) {
+    const before = await treeIdOf(git, recorded);
+    const after = await treeIdOf(git, current);
+    if (before === undefined || after === undefined) return unreadable;
+    return { ...base, status: before === after ? "current" : "outdated" };
   }
+  const before = await objectIdsAt(git, recorded, source.paths);
+  const after = before && (await objectIdsAt(git, current, source.paths));
+  if (before === undefined || after === undefined) return unreadable;
+  const missingPaths = source.paths.filter((entry) => after.get(entry) === null);
   if (missingPaths.length > 0) return { ...base, status: "path-missing", missingPaths };
+  const outdated = source.paths.some((entry) => before.get(entry) !== after.get(entry));
   return { ...base, status: outdated ? "outdated" : "current" };
 };
 
