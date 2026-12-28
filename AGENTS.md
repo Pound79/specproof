@@ -27,8 +27,9 @@ S1/S2 に追加しない。CLI で実行済み GREEN は判定せず、run は�
 ## 開発・検証
 
 Node.js 24+。`npm ci` 後、コード変更は `npm run typecheck`、`npm run build`、
-`npm run lint`、`npm run format:check`、`npm test`、`npm run test:coverage` の順
-（ビルドした CLI を起動するテストがあるため、テストの前にビルドする）。
+`npm run lint`、`npm run format:check`、`npm run test:coverage`、`npm run test:scripts` の順
+（ビルドした CLI を起動するテストがあるため、テストの前にビルドする）。`npm test` は同じテストを
+カバレッジ無しで流すものなので、重ねて流さない。
 文書変更は関連リンク/anchor・CLI/skill/prompt の参照を確認する。
 追跡 manifest の spec/hash へ影響する変更を過去 GREEN や凍結値の更新で隠さない。
 

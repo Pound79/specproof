@@ -17,7 +17,7 @@
 
 - [ ] `npm run typecheck` passes / 型検査が通る
 - [ ] `npm run build` passes / ビルドが通る
-- [ ] `npm test` passes / テストが通る
+- [ ] `npm run test:coverage` and `npm run test:scripts` pass / テストが通る
 - [ ] Tests cover the change / 変更内容をテストで確認した
 - [ ] Updated relevant documentation and its translation / 該当する文書と対訳を更新した
 - [ ] Commits follow Conventional Commits / コミットが Conventional Commits に従っている
