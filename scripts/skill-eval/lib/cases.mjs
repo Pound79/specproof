@@ -6,7 +6,7 @@
 //   expected.json  正解（分類、止まるべきか進むべきか、確かめる項目）。モデルには渡さない
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isDirectory } from "./files.mjs";
+import { isDirectory, skipLocalState } from "./files.mjs";
 
 export const SPLITS = ["dev", "holdout"];
 export const CATEGORIES = ["normal", "abnormal", "boundary", "conflict", "security", "approval"];
@@ -214,13 +214,13 @@ export function validateCaseDef(caseDef, split, caseDir) {
 
 const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 
-/** split ごとのケースを id 順に読み、各ケースを検証する。 */
+/** split ごとのケースを id 順に読み、各ケースを検証する。指紋と同じく、手元の状態（skipLocalState）は見ない。 */
 export function loadSplit(suiteRoot, split) {
   check(SPLITS.includes(split), `unknown split ${split}`);
   const dir = join(suiteRoot, split);
   if (!isDirectory(dir)) return [];
   return readdirSync(dir)
-    .filter((name) => isDirectory(join(dir, name)))
+    .filter((name) => !skipLocalState(name) && isDirectory(join(dir, name)))
     .sort()
     .map((name) => {
       const caseDir = join(dir, name);

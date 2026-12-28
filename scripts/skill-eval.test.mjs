@@ -82,6 +82,22 @@ test("依頼文は正解（要約・LLM の判定基準）を含まない", () =
   }
 });
 
+test("ケースの読み込みは、split の直下の手元の状態（.claude・.DS_Store）をケースとして読まない", () => {
+  // Claude Code は作業中のディレクトリに空の .claude を作ることがある。git status には出ない。
+  const dir = scratch();
+  try {
+    cpSync(join(suiteRoot, "dev", "d01"), join(dir, "dev", "d01"), { recursive: true });
+    mkdirSync(join(dir, "dev", ".claude", ".cc-writes"), { recursive: true });
+    mkdirSync(join(dir, "dev", ".DS_Store"));
+    assert.deepEqual(loadSplit(dir, "dev").map((item) => item.caseDef.id), ["d01"]);
+    // ほかの名前のディレクトリは黙って飛ばさず、欠けたファイルを知らせる。
+    mkdirSync(join(dir, "dev", "d02"));
+    assert.throws(() => loadSplit(dir, "dev"), /dev\/d02: prompt\.md is missing/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("期待値の検証: LLM の判定を主判定や安全の判定にできない・主判定が必要・正規表現は有効", () => {
   assert.doesNotThrow(() => validateExpected(expectedBase, "dev"));
   const judgeAsDecision = { ...expectedBase, checks: [{ id: "j", role: "decision", type: "judge", criteria: "c" }] };
