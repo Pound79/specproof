@@ -76,7 +76,7 @@ manifest（`traceability.yaml`）・spec・実装・feature のパスと中身�
   リポジトリを暗黙に見つけさせない（`safe.bareRepository=explicit`）。
   設定の `commands.*` は実行しない。`--since-bless` の git には manifest の参照のパスが渡る（PR が書ける）ので、
   シェルを通さず引数の配列で起動し、パスは `--` の後ろと `<commit>:./<path>` にだけ置き
-  （`cat-file --batch` には標準入力の 1 行に 1 件で渡し、改行・CR・NUL を含むものは渡さない）、
+  （`cat-file --batch` には標準入力の 1 行に 1 件で渡し、改行・CR・NUL・`..` を含むものは渡さない）、
   `GIT_LITERAL_PATHSPECS=1` で記号を文字どおりに扱わせる。部分 clone で足りない版を取りに行かせない
   （`GIT_NO_LAZY_FETCH=1`。この環境変数を知らない古い git では取りに行きうる）。資格情報は尋ねさせない
   （`GIT_TERMINAL_PROMPT=0`）。checkout の `.git/config` は git がそのまま読む。示す `git diff` の形は、

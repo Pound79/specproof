@@ -109,9 +109,10 @@ describe("readBlobs は、版の中身を 1 回の git の起動で先読みす�
 
   // git show の出力の上限は、文字列にした後のバイト数で数える。UTF-8 でないバイトは 1 つが 3 バイト（U+FFFD）になる。
   test("文字列にすると上限を超える版は、git show と同じく読めない", async () => {
-    const size = Math.floor((8 * 1024 * 1024) / 3);
-    writeFileSync(path.join(root, "src", "fits.ts"), Buffer.alloc(size, 0xff));
-    writeFileSync(path.join(root, "src", "over.ts"), Buffer.alloc(size + 1, 0xff));
+    // 8 MiB は 3 で割ると 2 余る。ASCII を 2 バイト足すと上限ちょうど、3 バイト足すと 1 バイト超える。
+    const invalid = Buffer.alloc(Math.floor((8 * 1024 * 1024) / 3), 0xff);
+    writeFileSync(path.join(root, "src", "fits.ts"), Buffer.concat([invalid, Buffer.from("ab")]));
+    writeFileSync(path.join(root, "src", "over.ts"), Buffer.concat([invalid, Buffer.from("abc")]));
     const commit = commitAll(root, "not utf-8");
     const runner = createGitRunner(root);
     for (const [name, readable] of [
@@ -122,6 +123,20 @@ describe("readBlobs は、版の中身を 1 回の git の起動で先読みす�
       assert.equal((await runner.run(["show", spec])).ok, readable, `show ${name}`);
       assert.equal((await runner.readBlobs([spec])).has(spec), readable, `cat-file ${name}`);
     }
+  });
+
+  // git show は、引数の `..` をコミットの範囲と読むことがある（`a..main` は、a と main があると範囲になる）。
+  test("`..` を含むパスは先読みせず、git show の結果に任せる", async () => {
+    writeFileSync(path.join(root, "src", "a"), "a\n");
+    writeFileSync(path.join(root, "src", "a..main"), "range\n");
+    const commit = commitAll(root, "dots");
+    const runner = createGitRunner(root);
+    const spec = `${commit}:./src/a..main`;
+    const shown = await runner.run(["show", spec]);
+    assert.ok(shown.ok);
+    assert.notEqual(shown.stdout, "range\n");
+    const blobs = await runner.readBlobs([spec, `${commit}:./src/a`]);
+    assert.deepEqual([...blobs.keys()], [`${commit}:./src/a`]);
   });
 
   test("時間か回数の上限に達していれば、先読みを始めない", async () => {

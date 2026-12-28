@@ -173,7 +173,8 @@ export const createGitRunner = (repoRoot: string, options: GitRunnerOptions = {}
     },
     readBlobs: (specs) => {
       // 1 行に 1 件を渡すので、改行を含むパスは区切りを壊し、NUL を含むパスは途中で切れて別のファイルを指す。
-      const lines = specs.filter((spec) => !/[\0\r\n]/.test(spec));
+      // `..` を含むパスは、git show が範囲と読んで別の内容を返すことがあるので、結果を変えないよう run に任せる。
+      const lines = specs.filter((spec) => !/[\0\r\n]|\.\./.test(spec));
       if (lines.length === 0 || exhausted || calls >= maxCalls || Date.now() >= deadline) {
         return Promise.resolve(new Map());
       }
