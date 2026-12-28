@@ -2,7 +2,8 @@
 // manifest には hash しか無いので、「何がどう変わったか」を見るための比較先のコミットを示す。
 //
 // 参照のパスと hash は manifest 由来（PR が書ける）なので、次を守る。
-// - git は execFile で引数の配列として起動し、シェルを通さない。パスは `--` の後ろと `<commit>:./<path>` にだけ渡し、
+// - git は execFile で引数の配列として起動し、シェルを通さない。パスは `--` の後ろと `<commit>:./<path>` にだけ渡し
+//   （まとめて読むときは標準入力の 1 行に 1 件）、
 //   GIT_LITERAL_PATHSPECS でワイルドカードや `:(...)` を文字どおりに扱わせる。
 // - 部分 clone で足りない版を取りに行かせない（GIT_NO_LAZY_FETCH）。資格情報を尋ねさせない（GIT_TERMINAL_PROMPT=0）。
 // - 探索の総量に上限を置く（git の起動回数と経過時間）。上限に達したら打ち切り、打ち切ったことを返す。
@@ -19,6 +20,7 @@ import {
 } from "./hash.js";
 import type { TraceabilityManifest } from "./manifest.js";
 import { createGitRunner, type GitRunner, type GitRunnerOptions } from "./git-runner.js";
+import { createVersionTextReader, VERSION_BATCH, versionSpec } from "./version-reader.js";
 import { physicalPathOf, resolveWithinRoot } from "./resolve.js";
 
 export const MAX_COMMITS = 200;
@@ -157,8 +159,14 @@ const searchPath = async (
     search.indexes.map((index) => [index, headingLevelsOf(manifest, entries[index])]),
   );
   let pending = [...search.indexes];
-  for (const commit of log.stdout.split("\n").filter((line) => COMMIT_ID.test(line))) {
-    const shown = await git.run(["show", `${commit}:${target}`]);
+  const commits = log.stdout.split("\n").filter((line) => COMMIT_ID.test(line));
+  const texts = createVersionTextReader(git);
+  for (const [position, commit] of commits.entries()) {
+    if (position % VERSION_BATCH === 0) {
+      const next = commits.slice(position, position + VERSION_BATCH);
+      await texts.prefetch(next.map((rev) => versionSpec(rev, search.relPath)));
+    }
+    const shown = await texts.read(versionSpec(commit, search.relPath));
     if (git.exhausted) return;
     if (!shown.ok) continue;
     const hasher = versionHasher(normalizeSourceContent(shown.stdout));

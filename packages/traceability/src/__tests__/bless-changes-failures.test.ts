@@ -31,6 +31,8 @@ const manifest: TraceabilityManifest = { version: 1, links: [] };
 
 const fakeGit = (answer: (args: string[]) => GitResult): GitRunner => ({
   run: async (args) => answer(args),
+  readBlobs: async () => new Map(),
+  charge: () => true,
   overDeadline: () => false,
   exhausted: false,
 });

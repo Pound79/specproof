@@ -47,7 +47,7 @@ manifest（`traceability.yaml`）・spec・実装・feature のパスと中身�
 - **書く範囲**: `specproof-update` が書くのは manifest だけで、同じディレクトリの一時ファイルを
   完成させてから置き換える。欠けた参照（ファイルや見出しが無い）は hash を取り直さずにエラーで止まる
 - **子プロセス**: エンジンが起動するのは、ルートを決める `git rev-parse`（境界では
-  `--resolve-git-dir .git --is-inside-work-tree --show-prefix`、境界が無ければ `--show-toplevel`）と、`specproof-check --since-bless` を付けたときの `git rev-parse` / `git log` / `git show` / `git rev-list` / `git ls-tree` と、`specproof-update --record-spec-source`・
+  `--resolve-git-dir .git --is-inside-work-tree --show-prefix`、境界が無ければ `--show-toplevel`）と、`specproof-check --since-bless` を付けたときの `git rev-parse` / `git log` / `git cat-file --batch` / `git show` / `git rev-list` / `git ls-tree` と、`specproof-update --record-spec-source`・
   `specproof-check --spec-sources` を付けたときの取り込み元のチェックアウトでの `git config --null --list`（部分 clone の
   判定）/ `git for-each-ref`（`ref` の完全な名前での引き当て）/ `git rev-parse` / `git ls-tree` だけ。
   `specSources[].importCommand` は実行しない。取り込み元の `repo` は設定の値でルートの外も指せるので、ルートの中に
@@ -72,10 +72,11 @@ manifest（`traceability.yaml`）・spec・実装・feature のパスと中身�
   パスがあるかどうかが、テキスト・注釈・`--json` の出力から分かる（読めない理由は 1 つにまとめ、持ち主・worktree・
   部分 clone のどれかは出さない）。そのため PR の CI では `--spec-sources` を付けない（既定では読まない）。
   作業ツリーを読む git（`status`・`diff`）は `.gitattributes` のフィルタを起動しうるので使わず、版の中身は
-  `git show <commit>:<path>` で読む。fsmonitor・署名の検証・`log.follow` の設定は切り、作業ツリーの中の bare
+  `git cat-file --batch` でまとめて読み、それで読めなかった版は `git show <commit>:<path>` で読む。fsmonitor・署名の検証・`log.follow` の設定は切り、作業ツリーの中の bare
   リポジトリを暗黙に見つけさせない（`safe.bareRepository=explicit`）。
   設定の `commands.*` は実行しない。`--since-bless` の git には manifest の参照のパスが渡る（PR が書ける）ので、
-  シェルを通さず引数の配列で起動し、パスは `--` の後ろと `<commit>:./<path>` にだけ置き、
+  シェルを通さず引数の配列で起動し、パスは `--` の後ろと `<commit>:./<path>` にだけ置き
+  （`cat-file --batch` には標準入力の 1 行に 1 件で渡し、改行・CR・NUL・`..` を含むものは渡さない）、
   `GIT_LITERAL_PATHSPECS=1` で記号を文字どおりに扱わせる。部分 clone で足りない版を取りに行かせない
   （`GIT_NO_LAZY_FETCH=1`。この環境変数を知らない古い git では取りに行きうる）。資格情報は尋ねさせない
   （`GIT_TERMINAL_PROMPT=0`）。checkout の `.git/config` は git がそのまま読む。示す `git diff` の形は、
@@ -194,7 +195,7 @@ UTF-8 でないファイルでは、そのバイトだけの書き換えは hash
 | spec・実装・feature の内容の読み込みと hash | 1 ファイル 8 MiB、通常ファイルだけ。同時に読むのは 32 件まで |
 | `layout.featuresDir` と `layout.implGlobs` のディレクトリ走査 | `implGlobs` は 256 本・1 本 1,024 文字まで。走査するファイルの数には上限が無い |
 | feature の lint のファイル横断の比較（重複・矛盾の候補） | 上限は無い |
-| `specproof-check --since-bless` の履歴の探索とコミットごとのまとめ | パスごとに直近 200 コミット。同じパスの参照は履歴と各版を 1 回だけ読む。まとめは bless した版とパスの組ごとに 200 コミットまで（並べ替えは first-parent の列を 1 回、20,000 件まで読む）。全体で git の起動 2,000 回・60 秒まで（超えたら打ち切り、打ち切ったと示す）。1 回の git は 10 秒・出力 8 MiB まで |
+| `specproof-check --since-bless` の履歴の探索とコミットごとのまとめ | パスごとに直近 200 コミット。同じパスの参照は履歴と各版を 1 回だけ読む。まとめは bless した版とパスの組ごとに 200 コミットまで（並べ替えは first-parent の列を 1 回、20,000 件まで読む）。全体で git の呼び出しと読む版を合わせて 2,000 回・60 秒まで。まとめて先読みする起動は数えず、読んだ版を 1 件ずつ数える（超えたら打ち切り、打ち切ったと示す）。1 回の git は 10 秒・出力 8 MiB まで |
 
 上限の無い処理は、リポジトリの大きさに比例して時間とメモリを使う。CI でエンジンを動かすジョブには
 `timeout-minutes`（例: 10 分）を付けて、異常に大きな入力で既定の 360 分を使い切らないようにする。
