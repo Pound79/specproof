@@ -115,7 +115,11 @@ const parseBatch = (output: Buffer, specs: string[]): ReadonlyMap<string, string
     if (header === null) continue;
     const contentEnd = offset + Number(header[2]);
     if (output[contentEnd] !== 0x0a) return new Map();
-    if (header[1] === "blob") blobs.set(spec, output.toString("utf8", offset, contentEnd));
+    // run の出力の上限は、文字列にした後のバイト数で数える（UTF-8 でないバイトは膨らむ）。それで読めない版は返さない。
+    const text = output.toString("utf8", offset, contentEnd);
+    if (header[1] === "blob" && Buffer.byteLength(text, "utf8") <= MAX_OUTPUT_BYTES) {
+      blobs.set(spec, text);
+    }
     offset = contentEnd + 1;
   }
   return offset === output.length ? blobs : new Map();

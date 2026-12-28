@@ -107,6 +107,23 @@ describe("readBlobs は、版の中身を 1 回の git の起動で先読みす�
     assert.equal((await createGitRunner(root).readBlobs(specs)).size, 0);
   });
 
+  // git show の出力の上限は、文字列にした後のバイト数で数える。UTF-8 でないバイトは 1 つが 3 バイト（U+FFFD）になる。
+  test("文字列にすると上限を超える版は、git show と同じく読めない", async () => {
+    const size = Math.floor((8 * 1024 * 1024) / 3);
+    writeFileSync(path.join(root, "src", "fits.ts"), Buffer.alloc(size, 0xff));
+    writeFileSync(path.join(root, "src", "over.ts"), Buffer.alloc(size + 1, 0xff));
+    const commit = commitAll(root, "not utf-8");
+    const runner = createGitRunner(root);
+    for (const [name, readable] of [
+      ["fits.ts", true],
+      ["over.ts", false],
+    ] as const) {
+      const spec = `${commit}:./src/${name}`;
+      assert.equal((await runner.run(["show", spec])).ok, readable, `show ${name}`);
+      assert.equal((await runner.readBlobs([spec])).has(spec), readable, `cat-file ${name}`);
+    }
+  });
+
   test("時間か回数の上限に達していれば、先読みを始めない", async () => {
     writeFileSync(path.join(root, "src", "a.ts"), "a\n");
     const specs = [`${commitAll(root, "small")}:./src/a.ts`];
